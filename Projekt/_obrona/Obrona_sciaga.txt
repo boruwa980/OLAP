@@ -1,157 +1,164 @@
 ===============================================================================
         SCIAGA NA OBRONE - PROJEKT OLAP "Siec stacji paliw PetroNet"
-        (plik NIE jest czescia projektu - do wlasnej nauki przed obrona)
+        wersja 12F + 12D (24 pkt) - plik do wlasnej nauki
 ===============================================================================
-
-   UWAGA (aktualizacja 27.12.2026): projekt rozszerzono z 6F+6D do 12F+12D:
-   hurtownia = 13 wymiarow (12 analitycznych + DimKategoriaKosztu) i 12 tabel
-   faktow; kostka = 13 wymiarow, 12 grup miar, 76 miar bazowych, 52 miary
-   kalkulowane MDX, 4 KPI, 3 zbiory nazwane, 4 role (Kierownik Regionu z
-   EnableVisualTotals, Kasjer z ograniczeniem komorek na 12 grup miar).
-   Liczby "6 wymiarow / 6 faktow / 38 miar / 28 miar kalkulowanych" w tym
-   pliku dotycza wersji bazowej - aktualne wartosci i pelny opis sa w
-   Dokumentacja.txt, a aktualne zapytania MDX w 05_zapytania_MDX.txt
-   oraz 10_demo_obrona.txt.
-===============================================================================
-
 
 1. CO POWIEDZIEC W 60 SEKUND (windka)
 ------------------------------------------------------------------------------
-"Zbudowalismy hurtownie danych w ukladzie gwiazdy w SQL Serverze: 6 wymiarow
-i 6 tabel faktow, dane 2023-2025 wygenerowane skryptem wg rozkladow rynkowych.
-Nad hurtownia stoi kostka SSAS Multidimensional (tryb MDX) - baza KostkaPaliwa:
-6 wymiarow z atrybutami i hierarchiami, 6 grup miar, 38 miar bazowych i 28 miar
-kalkulowanych MDX (marze, ceny srednie, dynamika rok do roku). Sa 4 role:
-Administrator, Analityk, Kierownik Regionu (ograniczenie wierszy wymiaru Stacja
-do 2 regionow) i Kasjer (ograniczenie komorek - bez kosztow i marz). Raport to
-Excel z 6 tabelami przestawnymi i wykresami podlaczonymi na zywo do kostki."
+"Hurtownia danych w SQL Serverze: 13 wymiarow i 12 tabel faktow, dane za lata
+2023-2025 wygenerowane skryptem wg rozkladow rynkowych. Nad nia kostka SSAS
+Multidimensional (MDX) - baza KostkaPaliwa: 13 wymiarow z atrybutami
+i hierarchiami, 12 grup miar, 76 miar bazowych, 52 miary kalkulowane MDX,
+4 KPI, 3 zbiory nazwane i 4 role bezpieczenstwa (Kierownik Regionu widzi tylko
+2 regiony, Kasjer nie widzi kosztow i marz). Raport: Excel z 15 tabelami
+przestawnymi i 15 wykresami podlaczonymi na zywo do kostki."
 
 2. NAJCZESTSZE PYTANIA I ODPOWIEDZI
 ------------------------------------------------------------------------------
+P: Czym jest kostka OLAP?
+O: Baza uslug analitycznych SSAS (tu: tryb Multidimensional, baza KostkaPaliwa
+   na instancji localhost\SQL2025SETAB). SSAS pobiera dane z hurtowni
+   (DataSource + widok DSV), przetwarza je (ProcessFull) do wlasnego magazynu
+   MOLAP i udostepnia zapytania MDX. Wymiary to perspektywy (kto/kiedy/gdzie),
+   grupy miar to tabele faktow z miarami (Sum/Count/Max), a miary kalkulowane
+   MDX licza wskazniki w czasie zapytania.
+
 P: Dlaczego gwiazda, a nie platka sniegu?
-O: Wymiary sa zdenormalizowane do jednej tabeli kazdy (np. w DimPracownik region,
-   miasto i nazwa stacji sa dopisane ze slownika stacji). Zalety: mniej zlaczen,
-   prostsze zapytania MDX, lepsze planowanie zapytan, a wymiary sa male (12-3001
-   wierszy), wiec redundancja nie ma znaczenia. Platka sniegu wymagalby
+O: Wszystkie wymiary sa zdenormalizowane do jednej tabeli (np. w DimPracownik
+   region/miasto/nazwa stacji dopisane ze slownika stacji). Zalety: mniej
+   zlaczen, prostsze MDX, lepsze planowanie zapytan; wymiary sa male
+   (7-3938 wierszy), wiec redundancja nie ma znaczenia. Platka sniegu wymagalby
    uzasadnienia i komplikowal zapytania bez korzysci.
 
-P: Co to jest ziarno faktu? Podaj przyklad.
-O: Poziom szczegolowosci wiersza faktu. Np. FactSprzedazPaliw: jeden wiersz = jedna
-   pozycja sprzedazy paliwa (jedna transakcja tankowania); FactStanyZbiornikow:
-   jeden wiersz = jeden dzienny pomiar zbiornika na stacji dla jednego paliwa
-   (klucz: DataID + StacjaID + ProduktID); FactCenyDnia: stacja + paliwo + dzien.
+P: Co to ziarno faktu?
+O: Poziom szczegolowosci wiersza faktu. Np. FactSprzedazPaliw: jedna transakcja
+   tankowania; FactStanyZbiornikow: dzienny pomiar zbiornika (stacja + paliwo +
+   dzien); FactBudzetPlan: miesiac + stacja + produkt; FactKosztyOperacyjne:
+   miesiac + stacja + kategoria kosztu; FactOpinieReklamacje: ankieta.
 
-P: Skad dane? Dlaczego takie?
-O: System zrodlowy ZrodloPaliwa (24 stacje, 36 produktow, 12 dostawcow, 144
-   pracownikow, 3001 klientow, 3 lata). Dane wygenerowane skryptem
-   02_skrypt_zrodla_danych.txt: sezonowosc miesieczna, weekend, klasa/typ stacji,
-   ceny paliw z trendem inflacyjnym, marze wg paliwa (ON 6,5%, PB95 7,0%,
-   PB98 9,2%, LPG 11,9%). Losowanie oparte o MD5 (dbo.fnRnd), bo CHECKSUM ma
-   zdegenerowane dolne bity i dawal zle rozklady.
+P: Skad dane?
+O: Baza zrodlowa ZrodloPaliwa (system sprzedazowy sieci 24 stacji, 36
+   produktow, 12 dostawcow, 144 pracownikow, 3001 klientow, lata 2023-2025;
+   dodatkowo slowniki: czas dnia, platnosci, pogoda, promocje, urzadzenia,
+   konkurenci, kategorie kosztow). Dane wygenerowane skryptem 02 wg rozkladow:
+   sezonowosc, weekend, klasa/typ stacji, ceny z trendem inflacyjnym, marze
+   paliw (PB95 ~6,8%, ON ~6,9%, PB98 ~9,3%, LPG ~11,8%). Losowanie oparte
+   o MD5 (dbo.fnRnd), bo CHECKSUM ma zdegenerowane dolne bity.
 
 P: Jak dziala ETL?
-O: Procedury w schemacie etl (03_skrypt_etl.txt), orkiestrator etl.UruchomEtl.
-   Wymiary: MERGE po kluczu biznesowym (KodStacji, KodProduktu...), SCD typ 1.
-   DimData generowany z zakresu dat z tabeli Konfiguracja, z polskimi nazwami,
-   weekendami i swietami (Wielkanoc - algorytm Gaussa w funkcji etl.fnWielkanoc).
-   Fakty: wstawianie przyrostowe WHERE NOT EXISTS po numerze dokumentu (lub
-   kluczu zlozonym dla migawek). Kazdy krok jest logowany w etl.EtlLog (czas,
-   liczba wierszy, status, komunikat bledu), blad przerywa proces (TRY/CATCH).
-   Ladowanie jest idempotentne - mozna uruchamiac wielokrotnie.
+O: 25 procedur w schemacie etl (13 wymiarow przez MERGE - SCD typ 1;
+   12 faktow przez WHERE NOT EXISTS), orkiestrator etl.UruchomEtl i dziennik
+   etl.EtlLog (krok, czas, liczba wierszy, status, komunikat bledu). DimData
+   generowany z zakresu dat z tabeli Konfiguracja, z polskimi nazwami, weekendem
+   i swietami (Wielkanoc - algorytm Gaussa w etl.fnWielkanoc). Ladowanie jest
+   idempotentne i trwa ~75 s.
 
-P: Co to jest miara kalkulowana MDX? Podaj 2-3 przyklady i wyjasnij.
-O: Miara liczona w czasie zapytania z innych miar, nie ma wlasnej kolumny w fakcie:
-   - [Paliwa Marza %] = [Paliwa Wartosc Netto] - [Paliwa Koszt Zakupu] dzielone
-     przez [Paliwa Wartosc Netto], z zabezpieczeniem IIF(ISEMPTY(...), NULL, ...)
-   - [Paliwa Srednia Cena za Litr] = wartosc netto / ilosc litrow
-   - [Dynamika Sprzedazy R/R %] = (sprzedaz - sprzedaz z PARALLELPERIOD rok
-     wczesniej) / sprzedaz z roku poprzedniego
-   - [Stany Zapelnienie %] = sredni stan / pojemnosc (bo w wersji Standard nie ma
-     miar semi-additive typu LastNonEmpty - te sa tylko w Enterprise)
+P: Co to miara kalkulowana MDX? Przyklady.
+O: Wskaznik liczony w zapytaniu z innych miar (nie ma kolumny w fakcie):
+   - [Paliwa Marza %] = (Paliwa Wartosc Netto - Paliwa Koszt Zakupu) / Wartosc Netto
+   - [Paliwa Srednia Cena za Litr] = wartosc netto / litry
+   - [Dynamika Sprzedazy R/R %] = porownanie z rokiem poprzednim (PARALLELPERIOD)
+   - [Realizacja Planu %] = sprzedaz / budzet (Budzet Plan Wartosc Netto)
+   - [Zysk Operacyjny EBITDA] = [Marza Ogolem] - [Koszty Kwota Netto]
+   - [Stany Zapelnienie Sieci %] = stan na koniec okresu / pojemnosc
+   Kazda dzielona miara ma zabezpieczenie IIF(ISEMPTY(...) OR ...=0, NULL, ...).
 
-P: Dlaczego w DimData sa kolumny RokKwartal, RokMiesiac, RokTydzien?
-O: Kwartal (1-4) i miesiac (1-12) nie sa unikalne w skali lat. Gdyby hierarchia
-   uzywala samych numerow, SSAS scalilby dane roznych lat (byl taki blad w trakcie
-   pracy - wszystkie lata wpelnialy do jednego czlonka). Dlatego klucze zlozone
-   np. 20241 = rok 2024 + kwartal 1; klucz jest unikalny, a nazwa (NameColumn)
-   to "2024 Q1" / "marzec 2025".
+P: Po co w DimData kolumny RokKwartal, RokMiesiac, RokPolrocze?
+O: Kwartal 1-4 i miesiac 1-12 nie sa unikalne miedzy latami - SSAS scalilby
+   dane roznych lat do jednego czlonka. Klucze zlozone (np. 202501 = styczen
+   2025, 20241 = I kw. 2024) sa unikalne, a nazwa (NameColumn) to
+   "styczen 2025" / "2025 Q1".
 
-P: Co to sa relacje atrybutow?
-O: Powiazania "atrybut -> atrybut nadrzedny" (np. Miasto -> Wojewodztwo ->
-   Region, Podkategoria -> Kategoria, RokMiesiac -> RokKwartal -> Rok). Dzieki nim
-   hierarchia jest naturalna i SSAS poprawnie agreguje na kazdym poziomie.
+P: Czym sa relacje atrybutow?
+O: Powiazania atrybut -> atrybut nadrzedny (Miasto -> Wojewodztwo -> Region,
+   Podkategoria -> Kategoria, Miesiac -> Kwartal -> Rok, PoraDnia -> NrZmiany).
+   Dzieki nim hierarchie sa naturalne, a agregacje poprawne na kazdym poziomie.
 
-P: Jakie hierarchie sa w kostce? (wymien po 1 z kazdego wymiaru)
-O: Data: Kalendarz (Rok > RokKwartal > RokMiesiac > Data), Polrocza, Tygodnie.
-   Stacja: Geograficzna (Region > Wojewodztwo > Miasto > Stacja), Typ stacji,
-   Klasa stacji. Produkt: Kategorie (Kategoria > Podkategoria > Produkt),
-   Typ paliwa, Marki. Dostawca: Lokalizacja (Kraj > Wojewodztwo > Miasto >
-   Dostawca), Typ dostawcy, Koncerny. Klient: Segmentacja (Segment > Poziom
-   lojalnosci > Klient), Lokalizacja. Pracownik: Lokalizacja (Region > Miasto >
-   Pracownik), Stanowiska.
+P: Jakie hierarchie sa w kostce? (16)
+O: Data: Kalendarz (Rok>RokKwartal>RokMiesiac>Data), Polrocza, Tygodnie;
+   Stacja: Geograficzna (Region>Wojewodztwo>Miasto>Stacja), Typ stacji, Klasa;
+   Produkt: Kategorie (Kategoria>Podkategoria>Produkt), Typ paliwa, Marki;
+   Dostawca: Lokalizacja, Typ dostawcy, Koncerny; Klient: Segmentacja,
+   Lokalizacja; Pracownik: Lokalizacja, Stanowiska;
+   CzasDnia: Zmiana (NrZmiany>PoraDnia>Godzina), Okna ruchu, Taryfy;
+   Platnosc: Metody platnosci, Kanaly; Pogoda: Typ pogody, Temperatura,
+   Wplyw na myjnie; Promocja: Typy promocji, Kanaly;
+   Urzadzenie: Typy urzadzen (Typ>Producent>Urzadzenie), Lokalizacja, Status;
+   Konkurent: Sieci, Segmenty, Lokalizacja; KategoriaKosztu: Grupy kosztow.
 
-P: Co znaczy, ze grupa miar jest powiazana z wymiarami?
-O: Grupa miar (tabela faktow) jest zlaczona z wymiarami przez kolumny kluczy
-   obcych - w kostce przez wymiarowanie regularne z atrybutem ziarna (atrybut
-   kluczowy wymiaru). Np. Sprzedaz Paliw jest powiazana z Data, Stacja, Produkt,
-   Klient, Pracownik; Dostawy z Data, Stacja, Produkt, Dostawca; Stany i Ceny
-   tylko z Data, Stacja, Produkt. Jesli wymiar nie jest powiazany z grupa miar,
-   miary tej grupy sa dla niego puste.
+P: Powiazania grup miar z wymiarami?
+O: Kazda grupa miar (tabela faktow) jest powiazana tylko z wymiarami, ktorych
+   klucze ma w sobie - np. Sprzedaz Paliw: Data, CzasDnia, Stacja, Produkt,
+   Klient, Pracownik, Platnosc, Promocja, Urzadzenie; Dostawy: Data, Stacja,
+   Produkt, Dostawca; Koszty Operacyjne: Data, Stacja, KategoriaKosztu;
+   Opinie Reklamacje: Data, CzasDnia, Stacja, Klient, Pracownik, Pogoda.
 
-P: Jak dzialaja role i zabezpieczenia?
-O: 4 role. Administrator - pelny dostep + przetwarzanie. Analityk - tylko odczyt.
-   Kierownik Regionu - zabezpieczenie na poziomie wymiaru: w uprawnieniu wymiaru
-   Stacja atrybut Region ma AllowedSet = {Polnoc, Zachod} - nie zobaczy sum
-   z innych regionow. Kasjer - zabezpieczenie na poziomie komorek: dozwolone tylko
-   miary ilosciowe/wartosciowe sprzedazy, komorki z kosztami i marzami sa
-   niedostepne (cell data permission z wyrazeniem MDX).
+P: Jak dzialaja role? (4)
+O: Administrator - pelny dostep + Process. Analityk - odczyt.
+   Kierownik Regionu - ograniczenie wierszy wymiaru Stacja: AllowedSet =
+   {Polnoc, Zachod} + EnableVisualTotals (sumy liczone tylko z dozwolonych
+   wierszy). Kasjer - ograniczenie komorek (cell permission): dozwolone tylko
+   miary sprzedazowe, zablokowane koszty, marze, wartosci dostaw i budzet kosztow.
 
-P: Jakie zapytanie MDX pokazac na obrone?
-O: Np. TOP 10 stacji z pkt 9 dokumentacji:
-   SELECT { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem %] }
-       ON COLUMNS,
-          TOPCOUNT([Stacja].[Geograficzna].[Stacja].Members, 10,
-                   [Measures].[Sprzedaz Netto Ogolem]) ON ROWS
+P: Co to KPI i zbiory nazwane?
+O: 4 KPI: Marza Paliw KPI (cel 7,5%), Realizacja Planu Sprzedazy KPI (cel 100%),
+   Zapelnienie Zbiornikow KPI (cel 65%), Rentownosc Operacyjna KPI (cel 3,2%) -
+   kazde z wartoscia, celem, statusem i trendem (KPIValue/KPIGoal/KPIStatus/
+   KPITrend). 3 zbiory nazwane: Top 5 Stacji wg EBITDA, Ostatnie 30 Dni,
+   Stacje Ponizej Planu Sprzedazy.
+
+P: Jakie zapytanie MDX pokazac na obronie?
+O: Np. ranking stacji z EBITDA:
+   SELECT { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Zysk Operacyjny EBITDA],
+            [Measures].[Udzial w Regionie lub Miescie %] } ON COLUMNS,
+          TOPCOUNT([Stacja].[Geograficzna].[Stacja].Members, 8,
+                   [Measures].[Zysk Operacyjny EBITDA]) ON ROWS
    FROM [KostkaPaliwa] WHERE [Data].[Kalendarz].[Rok].&[2025];
-   Warto umiec wyjasnic: ON COLUMNS = os pionowa, ON ROWS = pozioma, WHERE = slicer
-   (filtr), .&[2025] = czlonek po kluczu, TOPCOUNT = top N po mierze,
-   [Measures].[...] = miara, [Wymiar].[Hierarchia].[Poziom].
+   Wyjasnienie: ON COLUMNS/ON ROWS = osie, WHERE = slicer, .&[2025] = czlonek
+   po kluczu, TOPCOUNT = top N po mierze, [Wymiar].[Hierarchia].[Poziom].
 
-P: Skad wiadomo, ze kostka dziala z hurtownia?
-O: Baza SSAS ma zrodlo danych (DataSource HurtowniaPaliwa, provider MSOLEDBSQL,
-   impersonacja konta uslugi SSAS, ktore ma db_datareader), widok DSV z 12 tabelami
-   i relacjami, a przetwarzanie (ProcessFull) trwa ~15 s. Po zmianie danych
-   w hurtowni wystarczy ProcessFull (lub odswiezenie w Excelu).
+P: Co bylo najtrudniejsze?
+O: 1) SSAS MD przez skrypty AMO: obiekty trzeba dodawac przez fabryki kolekcji
+   (inaczej sie nie zapisuja), uprawnienia wymiaru w XMLA sa w
+   CubePermission.DimensionPermissions; 2) klucze atrybutow musza byc unikalne
+   (inaczej SSAS scala czlonkow); 3) wersja Standard nie ma miar semi-additive
+   (LastNonEmpty) - srednie i stany "na koniec okresu" robimy miarami MDX;
+   4) generator: CHECKSUM nie nadaje sie do losowania - uzyty HASHBYTES MD5.
 
-P: Co bylo najtrudniejsze / czego sie nauczylismy?
-O: (uczciwie) 1) SSAS MD wymaga czasu - wiele rzeczy robilismy przez skrypty AMO
-   (PowerShell): obiekty w AMO trzeba dodawac przez fabryki kolekcji, inaczej sie
-   nie zapisuja; uprawnienia wymiaru w XMLA sa w CubePermission.DimensionPermissions.
-   2) Klucze atrybutow musza byc unikalne globalnie - inaczej SSAS scala czlonkow.
-   3) Wersja Standard nie ma miar semi-additive (LastNonEmpty) ani wymaga czasu
-   typu Time dla YTD - trzeba bylo zrobic srednie jako miary kalkulowane.
-   4) Generowanie danych: CHECKSUM w SQL Serverze nie nadaje sie do losowania
-   (zdegenerowane bity) - uzyc HASHBYTES MD5.
-
-3. LICZBY, KTORE WART O PAMIETAC
+3. LICZBY DO ZAPAMIETANIA
 ------------------------------------------------------------------------------
-- 6 wymiarow / 6 tabel faktow; wymiary: 1096 dni, 24 stacje, 36 produktow,
-  12 dostawcow, 3001 klientow, 144 pracownikow.
-- Fakty: FactSprzedazPaliw 853 466; FactSprzedazSklepu 1 121 272; FactUslugi
-  203 839; FactDostawy 48 432; FactStanyZbiornikow 131 520; FactCenyDnia 157 824.
-- Kostka: 6 grup miar, 38 miar bazowych, 28 miar kalkulowanych MDX, 4 role.
-- Wymiar Data: 13 atrybutow, 3 hierarchie; Stacja 14/3; Produkt 10/3;
-  Dostawca 11/3; Klient 11/2; Pracownik 13/2.
-- Czas odtworzenia od zera: generator ~100 s, ETL ~75 s, kostka ~15 s.
-- Przyklad wyniku (2025): sprzedaz netto ogolem ~72,1 mln zl, marza ogolem ~12,3%.
+- Hurtownia: 13 wymiarow (12 analitycznych + DimKategoriaKosztu), 12 tabel
+  faktow, ~2,5 mln wierszy faktow.
+- Wymiary (liczba wierszy): Data 1096 dni, Stacja 24, Produkt 36, Dostawca 12,
+  Klient 3001, Pracownik 144, CzasDnia 24 godz., Pogoda 30, Promocja 18,
+  Urzadzenie 207, Konkurent 25, Platnosc 9, KategoriaKosztu 7.
+- Fakty 2025 (liczba wierszy): SprzedazPaliw 284 206, SprzedazSklepu 372 422,
+  Uslugi 63 337, Dostawy 16 121, StanyZbiornikow 43 800, CenyDnia 52 560,
+  BudzetPlan 10 368, ProgramLojalnosciowy 50 175, AwarieSerwis 2 564,
+  KosztyOperacyjne 2 016, StratyInwentaryzacja 4 133, OpinieReklamacje 6 845.
+- Kostka: 13 wymiarow, 12 grup miar, 76 miar bazowych, 52 miary kalkulowane,
+  4 KPI, 3 zbiory nazwane, 4 role, 16 hierarchii.
+- ETL: 25 krokow; czasy: generator ~150 s, ETL ~75 s, kostka ProcessFull ~30 s.
+- Wyniki 2025: sprzedaz netto ogolem 76,76 mln zl (+3,07% r/r), marza ogolem
+  11,99%; 2024: 74,47 mln (+2,90%); 2023: 72,37 mln (12,25%).
+- Q3 2025 najsilniejszy kwartal (19,31 mln sprzedazy paliw). Marze paliw:
+  PB95 6,83%, ON 6,86%, PB98 9,35%, LPG 11,83%. EBITDA 2025: 2,21 mln zl,
+  rentownosc 3,0%. Realizacja planu 99,98%.
+- Punkty: 1 dok. + 7 hurtownia + 14 (SSAS MDX = 2 x 7) + 1 miara MDX
+  + 1 terminowosc = 24 pkt (skala A: 5 pkt = BDB).
 
 4. UWAGA - RZECZY, KTORE MOGLYBY SIE PRZYTRAFIĆ NA OBRONIE
 ------------------------------------------------------------------------------
+- KostkaPaliwa NIE pojawi sie w Object Explorerze SSMS na tej maszynie:
+  SSMS 22 nie ma Analysis Services, a SSMS 20.2 wywala blad IsIMBIServer
+  z SSAS 2025. Pokaz kostke przez DEMO_4 (metadane), DEMO_3 (MDX w SSMS),
+  Pokaz_kostke.ps1 albo raport Excel.
+- [Sprzedaz YTD] i zbior [Ostatnie 30 Dni] zwracaja puste (time intelligence
+  wymaga pelnej konfiguracji wymiaru czasu) - pozostale 50 z 52 miar MDX dziala.
 - Skrypty 04/06/07 to PowerShell zapisany jako .txt (wymog formatu TXT) -
   uruchamiasz po zmianie nazwy na .ps1.
-- Role poza Administrator nie maja czlonkow (SSAS MD wymaga kont Windows, ktorych
-  nie tworzylismy) - trzeba dopisac konta w SSMS (Roles -> Members).
-- Kostka jest przetworzona i gotowa do zapytan - jesli prowadzacy przetworzy
-  hurtownie od nowa, wystarczy ProcessFull kostki.
-- Po restarcie uslugi SQL/SSAS wystarczy, ze usluga SSAS dziala - kostka trzyma
-  dane w MOLAP, wiec dziala nawet bez ponownego ladowania.
+- Role poza Administrator maja czlonka DESKTOP-VJ1NI3A\dominik (parametry
+  skryptu); docelowo dodaje sie konta uzytkownikow w SSMS -> Roles -> Members.
+- Po zmianie danych w hurtowni trzeba przetworzyc kostke (ProcessFull,
+  w skrypcie 04 robi to automatycznie).
+===============================================================================
