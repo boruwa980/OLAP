@@ -19,3 +19,6 @@
 .env
 .env.*
 !.env.example
+# pusty katalog roboczy / niezainicjowany submodul (usuniety gitlink)
+repo/
+.DS_Store

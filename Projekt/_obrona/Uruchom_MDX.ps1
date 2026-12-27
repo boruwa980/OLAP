@@ -17,7 +17,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $amoDir = 'C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\'
 $null = [System.Reflection.Assembly]::LoadFrom($amoDir + 'Microsoft.AnalysisServices.AdomdClient.dll')
-$inst = 'DESKTOP-VJ1NI3A\SQL2025SETAB'
+$inst = 'localhost\SQL2025SETAB'
 
 function Wykonaj([string]$zapytanie) {
     $c = New-Object Microsoft.AnalysisServices.AdomdClient.AdomdConnection ("Data Source=$inst;Initial Catalog=KostkaPaliwa;")

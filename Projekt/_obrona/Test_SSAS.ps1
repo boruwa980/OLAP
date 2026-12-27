@@ -1,6 +1,6 @@
 $amoDir = 'C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\'
 $null = [System.Reflection.Assembly]::LoadFrom($amoDir + 'Microsoft.AnalysisServices.AdomdClient.dll')
-$nazwy = @('DESKTOP-VJ1NI3A\SQL2025SETAB','localhost\SQL2025SETAB','.\SQL2025SETAB','(local)\SQL2025SETAB','tcp:DESKTOP-VJ1NI3A\SQL2025SETAB')
+$nazwy = @('localhost\SQL2025SETAB','localhost\SQL2025SETAB','.\SQL2025SETAB','(local)\SQL2025SETAB','tcp:localhost\SQL2025SETAB')
 foreach ($n in $nazwy) {
     try {
         $c = New-Object Microsoft.AnalysisServices.AdomdClient.AdomdConnection ("Data Source=$n;Initial Catalog=KostkaPaliwa;")

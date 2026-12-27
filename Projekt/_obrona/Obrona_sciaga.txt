@@ -3,6 +3,18 @@
         (plik NIE jest czescia projektu - do wlasnej nauki przed obrona)
 ===============================================================================
 
+   UWAGA (aktualizacja 27.12.2026): projekt rozszerzono z 6F+6D do 12F+12D:
+   hurtownia = 13 wymiarow (12 analitycznych + DimKategoriaKosztu) i 12 tabel
+   faktow; kostka = 13 wymiarow, 12 grup miar, 76 miar bazowych, 52 miary
+   kalkulowane MDX, 4 KPI, 3 zbiory nazwane, 4 role (Kierownik Regionu z
+   EnableVisualTotals, Kasjer z ograniczeniem komorek na 12 grup miar).
+   Liczby "6 wymiarow / 6 faktow / 38 miar / 28 miar kalkulowanych" w tym
+   pliku dotycza wersji bazowej - aktualne wartosci i pelny opis sa w
+   Dokumentacja.txt, a aktualne zapytania MDX w 05_zapytania_MDX.txt
+   oraz 10_demo_obrona.txt.
+===============================================================================
+
+
 1. CO POWIEDZIEC W 60 SEKUND (windka)
 ------------------------------------------------------------------------------
 "Zbudowalismy hurtownie danych w ukladzie gwiazdy w SQL Serverze: 6 wymiarow

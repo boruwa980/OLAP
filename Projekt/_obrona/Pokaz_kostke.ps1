@@ -11,7 +11,7 @@ try { Add-Type -Path ($amoDir + 'Microsoft.AnalysisServices.Core.dll') -ErrorAct
 Add-Type -Path ($amoDir + 'Microsoft.AnalysisServices.dll')
 $null = [System.Reflection.Assembly]::LoadFrom($amoDir + 'Microsoft.AnalysisServices.AdomdClient.dll')
 
-$inst = 'DESKTOP-VJ1NI3A\SQL2025SETAB'
+$inst = 'localhost\SQL2025SETAB'
 $srv = New-Object Microsoft.AnalysisServices.Server
 $srv.Connect($inst)
 $db = $srv.Databases['KostkaPaliwa']

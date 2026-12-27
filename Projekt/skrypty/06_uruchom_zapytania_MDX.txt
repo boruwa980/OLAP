@@ -1,17 +1,23 @@
 # ============================================================================
 # PROJEKT OLAP - SIEC STACJI PALIW
 # Plik: 06_uruchom_zapytania_MDX.txt  (PowerShell + ADOMD.NET)
-# Uruchamia wszystkie zapytania z pliku 05_zapytania_MDX.txt i zapisuje wyniki
+# Uruchamia wszystkie zapytania z pliku 05_zapytania_MDX.txt (26 zapytan)
+# i zapisuje wyniki do raport\wyniki_zapytan_MDX.txt
 # Uruchomienie (kopia z rozszerzeniem .ps1):
 #   powershell -ExecutionPolicy Bypass -File 06_uruchom_zapytania_MDX.ps1
+#   powershell -ExecutionPolicy Bypass -File 06_uruchom_zapytania_MDX.ps1 -Instancja "NAZWA_HOSTA\SQL2025SETAB"
 # ============================================================================
+
+param(
+    [string]$Instancja = 'localhost\SQL2025SETAB'
+)
 
 $ErrorActionPreference = 'Stop'
 $katalog = Split-Path -Parent $MyInvocation.MyCommand.Path
 $amoDir = 'C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\'
 $null = [System.Reflection.Assembly]::LoadFrom($amoDir + 'Microsoft.AnalysisServices.AdomdClient.dll')
 
-$conn = New-Object Microsoft.AnalysisServices.AdomdClient.AdomdConnection 'Data Source=DESKTOP-VJ1NI3A\SQL2025SETAB;Initial Catalog=KostkaPaliwa;'
+$conn = New-Object Microsoft.AnalysisServices.AdomdClient.AdomdConnection ('Data Source=' + $Instancja + ';Initial Catalog=KostkaPaliwa;')
 $conn.Open()
 
 $tekst = Get-Content -Path (Join-Path $katalog '05_zapytania_MDX.txt') -Raw -Encoding UTF8
@@ -20,8 +26,10 @@ $wyniki = New-Object System.Collections.Generic.List[string]
 $wzorzec = [regex]'(?s)/\* @@ (?<opis>.*?) @@ \*/\s*(?<mdx>.*?);\s*(?=/\* @@|\z)'
 $dopasowania = $wzorzec.Matches($tekst)
 Write-Host ('Znaleziono zapytan: ' + $dopasowania.Count)
+if ($dopasowania.Count -ne 26) { throw ('Oczekiwano 26 zapytan MDX w 05_zapytania_MDX.txt, znaleziono ' + $dopasowania.Count) }
 
 $nr = 0
+$bledy = 0
 foreach ($m in $dopasowania) {
     $nr += 1
     $opis = $m.Groups['opis'].Value.Trim()
@@ -76,6 +84,7 @@ foreach ($m in $dopasowania) {
         $linie.Add('Wierszy wyniku: ' + $wiersze.Count)
         Write-Host ('  [' + $nr + '] OK - ' + $wiersze.Count + ' wierszy : ' + $opis)
     } catch {
+        $bledy += 1
         $linie.Add('BLAD: ' + $_.Exception.Message)
         Write-Host ('  [' + $nr + '] BLAD : ' + $opis + ' -> ' + $_.Exception.Message)
     }
@@ -86,3 +95,4 @@ $conn.Close()
 $plik = Join-Path (Split-Path -Parent $katalog) 'raport\wyniki_zapytan_MDX.txt'
 $wyniki | Set-Content -Path $plik -Encoding UTF8
 Write-Host ('Zapisano wyniki do: ' + $plik)
+Write-Host ('Zapytan: ' + $nr + ', bledow: ' + $bledy)

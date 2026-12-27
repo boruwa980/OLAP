@@ -1,9 +1,12 @@
 /* ============================================================================
-   PROJEKT OLAP - SIEC STACJI PALIW
+   PROJEKT OLAP - SIEC STACJI PALIW "PetroNet"
    Plik: 05_zapytania_MDX.txt
-   Przykladowe zapytania MDX do kostki [KostkaPaliwa]
-   Format: kazde zapytanie poprzedzone komentarzem-markа z opisem zapytania
+   Przykladowe zapytania MDX do kostki [KostkaPaliwa] - zestaw 26 zapytan
+   Format: kazde zapytanie poprzedzone komentarzem-znacznikiem z opisem
    Zapytania mozna uruchomic skryptem 06_uruchom_zapytania_MDX.txt
+   Uwaga: w zapytaniach uzywane sa wylacznie poziomy bez czlonka [All]
+   (np. [Data].[Kalendarz].[Rok].Members), dzieki czemu wskazniki czasu
+   (PARALLELPERIOD, PERIODSTODATE, LASTPERIODS) nie licza poziomu All.
    ============================================================================ */
 
 /* @@ 1. Sprzedaz paliw wg kwartalow 2025 (hierarchia Kalendarz - drilldown) @@ */
@@ -33,7 +36,8 @@ WHERE ([Data].[Kalendarz].[Rok].&[2025], [Stacja].[Typ stacji].[TypStacji].&[Aut
 /* @@ 4. TOP 10 stacji wg sprzedazy netto ogolem w 2025 @@ */
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem],
-      [Measures].[Marza Ogolem %], [Measures].[Paliwa Ilosc Litrow] } ON COLUMNS,
+      [Measures].[Marza Ogolem %], [Measures].[Paliwa Ilosc Litrow],
+      [Measures].[Zysk Operacyjny EBITDA] } ON COLUMNS,
     TOPCOUNT([Stacja].[Geograficzna].[Stacja].Members, 10, [Measures].[Sprzedaz Netto Ogolem]) ON ROWS
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
@@ -46,7 +50,7 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
 
-/* @@ 6. Dynamika sprzedazy rok do roku (time intelligence: PARALLELPERIOD) @@ */
+/* @@ 6. Dynamika sprzedazy rok do roku (PARALLELPERIOD) - lata 2023-2025 bez poziomu All @@ */
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Dynamika Sprzedazy R/R %],
       [Measures].[Paliwa Srednia Wartosc Transakcji], [Measures].[Paliwa Wskaznik Rabatow %] } ON COLUMNS,
@@ -69,10 +73,11 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
 
-/* @@ 9. Sprzedaz w sklepie wg podkategorii (hierarchia Kategorie) 2025 @@ */
+/* @@ 9. Sprzedaz w sklepie wg podkategorii (srednia cena sztuki i wartosc pozycji) 2025 @@ */
 SELECT
     { [Measures].[Sklep Wartosc Netto], [Measures].[Sklep Marza],
-      [Measures].[Sklep Marza %], [Measures].[Sklep Srednia Wartosc Pozycji] } ON COLUMNS,
+      [Measures].[Sklep Marza %], [Measures].[Sklep Srednia Cena Sztuki],
+      [Measures].[Sklep Srednia Wartosc Pozycji] } ON COLUMNS,
     NON EMPTY [Produkt].[Kategorie].[Podkategoria].Members ON ROWS
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
@@ -85,10 +90,11 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Kategoria].&[Uslugi]);
 
-/* @@ 11. Stany zbiornikow - wskazniki wg typu paliwa (lipiec 2025) @@ */
+/* @@ 11. Stany zbiornikow - stan na koniec okresu i wskazniki wg typu paliwa (lipiec 2025) @@ */
 SELECT
-    { [Measures].[Stany Sredni Stan Litrow], [Measures].[Stany Pojemnosc Zbiornika],
-      [Measures].[Stany Zapelnienie %], [Measures].[Stany Temperatura Srednia] } ON COLUMNS,
+    { [Measures].[Stany Sredni Stan Litrow], [Measures].[Stany Stan Na Koniec Okresu],
+      [Measures].[Stany Pojemnosc Na Koniec Okresu], [Measures].[Stany Zapelnienie Sieci %],
+      [Measures].[Stany Temperatura Srednia] } ON COLUMNS,
     [Produkt].[Typ paliwa].[TypPaliwa].Members ON ROWS
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[RokMiesiac].&[202507];
@@ -109,7 +115,7 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
 
-/* @@ 13a. Dostawy paliw wg koncernu 2025 @@ */
+/* @@ 14. Dostawy paliw wg koncernu 2025 @@ */
 SELECT
     { [Measures].[Dostawy Ilosc], [Measures].[Dostawy Wartosc Netto],
       [Measures].[Dostawy Koszt Transportu na Litr] } ON COLUMNS,
@@ -117,7 +123,7 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Kategoria].&[Paliwa]);
 
-/* @@ 14. Sprzedaz wg dnia tygodnia (atrybut DzienTygodnia) 2025 @@ */
+/* @@ 15. Sprzedaz wg dnia tygodnia (atrybut DzienTygodnia) 2025 @@ */
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Litry na Transakcje],
       [Measures].[Marza Ogolem %] } ON COLUMNS,
@@ -125,15 +131,15 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
 
-/* @@ 15. TOP 5 produktow sklepu (napoje) wg marzy 2025 @@ */
+/* @@ 16. TOP 5 produktow sklepu (napoje) wg marzy 2025 @@ */
 SELECT
     { [Measures].[Sklep Wartosc Netto], [Measures].[Sklep Marza],
-      [Measures].[Sklep Ilosc Sztuk] } ON COLUMNS,
+      [Measures].[Sklep Ilosc Sztuk], [Measures].[Sklep Srednia Cena Sztuki] } ON COLUMNS,
     TOPCOUNT([Produkt].[Kategorie].[Produkt].Members, 5, [Measures].[Sklep Marza]) ON ROWS
 FROM [KostkaPaliwa]
 WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Kategoria].&[Napoje]);
 
-/* @@ 16. Sprzedaz wg stanowiska pracownika 2025 (hierarchia Stanowiska) @@ */
+/* @@ 17. Sprzedaz wg stanowiska pracownika 2025 (hierarchia Stanowiska) @@ */
 SELECT
     { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Liczba Transakcji],
       [Measures].[Paliwa Litry na Transakcje], [Measures].[Paliwa Marza %] } ON COLUMNS,
@@ -141,19 +147,97 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
 
-/* @@ 17. Ujecie polroczne 2024-2025 (hierarchia Polrocza) @@ */
+/* @@ 18. Ujecie polroczne 2024-2025 (hierarchia Polrocza z kluczem RokPolrocze) @@ */
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Wartosc Netto],
       [Measures].[Sklep Wartosc Netto], [Measures].[Uslugi Wartosc Netto] } ON COLUMNS,
-    NON EMPTY [Data].[Polrocza].[RokKwartal].Members ON ROWS
+    NON EMPTY [Data].[Polrocza].[RokPolrocze].Members ON ROWS
 FROM [KostkaPaliwa]
 WHERE { [Data].[Kalendarz].[Rok].&[2024], [Data].[Kalendarz].[Rok].&[2025] };
 
-/* @@ 18. Zestawienie kluczowych wskaznikow calej sieci wg lat @@ */
+/* @@ 19. Zestawienie kluczowych wskaznikow calej sieci wg lat (YTD, srednia kroczaca 7D) @@ */
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem %],
       [Measures].[Paliwa Ilosc Litrow], [Measures].[Paliwa Litry na Transakcje],
-      [Measures].[Sklep Srednia Wartosc Pozycji], [Measures].[Uslugi Srednia Wartosc Zlecenia],
-      [Measures].[Dynamika Sprzedazy R/R %] } ON COLUMNS,
+      [Measures].[Sklep Srednia Cena Sztuki], [Measures].[Sklep Srednia Wartosc Pozycji],
+      [Measures].[Uslugi Srednia Wartosc Zlecenia], [Measures].[Dynamika Sprzedazy R/R %],
+      [Measures].[Sprzedaz YTD] } ON COLUMNS,
     [Data].[Kalendarz].[Rok].Members ON ROWS
 FROM [KostkaPaliwa];
+
+/* @@ 20. Profil godzinowy doby i metody platnosci 2025 (CzasDnia x Platnosc) @@ */
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Wartosc Netto],
+      [Measures].[Sklep Wartosc Netto], [Measures].[Paliwa Liczba Transakcji],
+      [Measures].[Paliwa Litry na Transakcje] } ON COLUMNS,
+    NON EMPTY [CzasDnia].[Zmiana].[PoraDnia].Members * [Platnosc].[Metody platnosci].[GrupaPlatnosci].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+/* @@ 21. Wplyw pogody na myjnie, awarie i oceny klientow 2025 (Pogoda) @@ */
+SELECT
+    { [Measures].[Uslugi Liczba Zlecen], [Measures].[Uslugi Wartosc Netto],
+      [Measures].[Awarie Liczba Awarii], [Measures].[Awarie Sredni Czas Przestoju MTTR],
+      [Measures].[Srednia Ocena Obslugi], [Measures].[Srednia Ocena Czystosci],
+      [Measures].[Sredni NPS] } ON COLUMNS,
+    NON EMPTY [Pogoda].[Typ pogody].[TypPogody].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+/* @@ 22. Skutecznosc promocji i program lojalnosciowy 2025 (Promocja vs Brak promocji) @@ */
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Rabat], [Measures].[Sklep Rabat],
+      [Measures].[Paliwa Liczba Transakcji], [Measures].[Lojalnosc Liczba Transakcji],
+      [Measures].[Lojalnosc Punkty Naliczone], [Measures].[Lojalnosc Punkty Wydane],
+      [Measures].[Wspolczynnik Spalania Punktow %] } ON COLUMNS,
+    [Promocja].[Typy promocji].[TypPromocji].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+/* @@ 23. Realizacja planu i KPI (KPIValue, KPIGoal, KPIStatus, KPITrend) 2025 @@ */
+WITH
+MEMBER [Measures].[KPI Marza Paliw Wartosc] AS KPIValue('Marza Paliw KPI'), FORMAT_STRING = '0.00%',
+MEMBER [Measures].[KPI Marza Paliw Cel] AS KPIGoal('Marza Paliw KPI'), FORMAT_STRING = '0.00%',
+MEMBER [Measures].[KPI Marza Paliw Status] AS KPIStatus('Marza Paliw KPI'), FORMAT_STRING = '0',
+MEMBER [Measures].[KPI Marza Paliw Trend] AS KPITrend('Marza Paliw KPI'), FORMAT_STRING = '0',
+MEMBER [Measures].[KPI Rentownosc Wartosc] AS KPIValue('Rentownosc Operacyjna KPI'), FORMAT_STRING = '0.00%',
+MEMBER [Measures].[KPI Rentownosc Status] AS KPIStatus('Rentownosc Operacyjna KPI'), FORMAT_STRING = '0',
+MEMBER [Measures].[KPI Zapelnienie Wartosc] AS KPIValue('Zapelnienie Zbiornikow KPI'), FORMAT_STRING = '0.00%',
+MEMBER [Measures].[KPI Zapelnienie Status] AS KPIStatus('Zapelnienie Zbiornikow KPI'), FORMAT_STRING = '0'
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Budzet Plan Wartosc Netto], [Measures].[Realizacja Planu %],
+      [Measures].[Odchylenie od Planu], [Measures].[Realizacja Marzy Plan %],
+      [Measures].[KPI Marza Paliw Wartosc], [Measures].[KPI Marza Paliw Cel],
+      [Measures].[KPI Marza Paliw Status], [Measures].[KPI Marza Paliw Trend],
+      [Measures].[KPI Rentownosc Wartosc], [Measures].[KPI Rentownosc Status],
+      [Measures].[KPI Zapelnienie Wartosc], [Measures].[KPI Zapelnienie Status] } ON COLUMNS,
+    [Stacja].[Geograficzna].[Region].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+/* @@ 24. Rachunek wynikow stacji: marza - koszty operacyjne = EBITDA + straty 2025 @@ */
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem], [Measures].[Koszty Kwota Netto],
+      [Measures].[Koszty Kwota Plan Netto], [Measures].[Realizacja Budzetu Kosztow %],
+      [Measures].[Zysk Operacyjny EBITDA], [Measures].[Rentownosc Operacyjna %],
+      [Measures].[Straty Wartosc Straty Netto], [Measures].[Straty Udzial w Sprzedazy %] } ON COLUMNS,
+    NON EMPTY [Stacja].[Geograficzna].[Region].Members * [Data].[Kalendarz].[Rok].&[2025].Children ON ROWS
+FROM [KostkaPaliwa];
+
+/* @@ 25. Ceny paliw vs glowny konkurent i udzial w regionie/miescie 2025 @@ */
+SELECT
+    { [Measures].[Ceny Srednia Sprzedazy Netto], [Measures].[Ceny Srednia Konkurencji Netto],
+      [Measures].[Ceny Odchylenie od Konkurencji %], [Measures].[Sprzedaz Netto Ogolem],
+      [Measures].[Udzial w Regionie lub Miescie %] } ON COLUMNS,
+    [Stacja].[Geograficzna].[Region].Members * [Konkurent].[Sieci].[Siec].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Typ paliwa].[TypPaliwa].&[PB95]);
+
+/* @@ 26. Awarie wg typu urzadzenia: liczba, MTTR, czas reakcji, koszt naprawy i strata 2025 @@ */
+SELECT
+    { [Measures].[Awarie Liczba Zdarzen], [Measures].[Awarie Liczba Awarii],
+      [Measures].[Awarie Sredni Czas Przestoju MTTR], [Measures].[Awarie Sredni Czas Reakcji],
+      [Measures].[Awarie Koszt Naprawy Netto], [Measures].[Awarie Szacowana Strata Netto] } ON COLUMNS,
+    NON EMPTY [Urzadzenie].[Typy urzadzen].[TypUrzadzenia].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];

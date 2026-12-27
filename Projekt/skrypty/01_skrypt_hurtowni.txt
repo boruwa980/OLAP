@@ -1,12 +1,19 @@
 SET QUOTED_IDENTIFIER ON;   -- wymagane dla kolumn wyliczanych PERSISTED
 GO
 /* ============================================================================
-   PROJEKT OLAP - SIEĆ STACJI PALIW
+   PROJEKT OLAP - SIEĆ STACJI PALIW "PetroNet"
    Plik: 01_skrypt_hurtowni.txt
    Skrypt utworzenia HURTOWNI DANYCH
    Baza: HurtowniaPaliwa
-   Instancja: localhost\SQL2025SETAB
-   Schemat: gwiazda (6 wymiarow, 6 tabel faktow)
+   Instancja: localhost\SQL2025SETAB  (parametr domyslny; patrz 08_wymagania_wstepne)
+   Schemat: gwiazda (12 wymiarow, 12 tabel faktow)
+   Wymiary : DimData, DimStacja, DimProdukt, DimDostawca, DimKlient, DimPracownik,
+             DimCzasDnia, DimPlatnosc, DimPogoda, DimPromocja, DimUrzadzenie,
+             DimKonkurent + wymiar techniczny DimKategoriaKosztu (13 wymiarow)
+   Fakty   : FactSprzedazPaliw, FactSprzedazSklepu, FactUslugi, FactDostawy,
+             FactStanyZbiornikow, FactCenyDnia, FactBudzetPlan,
+             FactProgramLojalnosciowy, FactAwarieSerwis, FactKosztyOperacyjne,
+             FactStratyInwentaryzacja, FactOpinieReklamacje
    ============================================================================ */
 
 IF DB_ID('HurtowniaPaliwa') IS NOT NULL
@@ -24,9 +31,9 @@ GO
    1. WYMIARY
    ============================================================================ */
 
-/* ---------- WYMIAR: CZAS ---------- */
+/* ---------- WYMIAR: CZAS (kalendarz) ---------- */
 CREATE TABLE dbo.DimData (
-    DataID          INT          NOT NULL,   -- klucz glowny (surrogate: yyyymmdd)
+    DataID          INT          NOT NULL,   -- klucz glowny (inteligentny: yyyymmdd)
     Data            DATE         NOT NULL,   -- pelna data
     Dzien           TINYINT      NOT NULL,   -- dzien miesiaca 1-31
     Miesiac         TINYINT      NOT NULL,   -- numer miesiaca 1-12
@@ -40,8 +47,10 @@ CREATE TABLE dbo.DimData (
     CzyWeekend      BIT          NOT NULL,   -- 1 = sobota/niedziela
     CzySwieto       BIT          NOT NULL,   -- 1 = dzien ustawowo wolny
     -- klucze zlozone (unikalne w skali wielu lat) - wymagane dla poprawnych relacji atrybutow w SSAS
-    RokKwartal      AS (Rok * 10 + Kwartal) PERSISTED,                       -- np. 20241
+    RokKwartal      AS (Rok * 10 + Kwartal) PERSISTED,                       -- np. 20251
     NazwaKwartalu   AS (CAST(Rok AS varchar(4)) + ' Q' + CAST(Kwartal AS varchar(1))),
+    RokPolrocze     AS (Rok * 10 + Polrocze) PERSISTED,                      -- np. 20241 (1/2 polrocze roku)
+    NazwaPolrocza   AS ('H' + CAST(Polrocze AS varchar(1)) + ' ' + CAST(Rok AS char(4))),
     RokMiesiac      AS (Rok * 100 + Miesiac) PERSISTED,                      -- np. 202401
     NazwaRokMiesiac AS (NazwaMiesiaca + ' ' + CAST(Rok AS varchar(4))),
     RokTydzien      AS (Rok * 100 + TydzienRoku) PERSISTED,                  -- np. 202401
@@ -77,7 +86,7 @@ CREATE TABLE dbo.DimProdukt (
     ProduktID       INT          IDENTITY(1,1) NOT NULL,
     KodProduktu     NVARCHAR(15) NOT NULL,   -- kod towarowy
     NazwaProduktu   NVARCHAR(60) NOT NULL,   -- nazwa produktu / uslugi
-    Kategoria       NVARCHAR(30) NOT NULL,   -- Paliwa / Napoje / Przekaski / Uslugi / Akcesoria
+    Kategoria       NVARCHAR(30) NOT NULL,   -- Paliwa / Napoje / Przekaski / Uslugi / Akcesoria / Tyton
     Podkategoria    NVARCHAR(30) NOT NULL,   -- np. Paliwa plynne, Napoje zimne, Myjnia
     TypPaliwa       NVARCHAR(15) NOT NULL,   -- PB95 / PB98 / ON / LPG / AdBlue / BRAK
     JednostkaMiary  NVARCHAR(5)  NOT NULL,   -- l / szt / usl
@@ -149,8 +158,133 @@ CREATE TABLE dbo.DimPracownik (
 );
 GO
 
+/* ---------- WYMIAR: CZAS DNIA (godzina doby) ---------- */
+CREATE TABLE dbo.DimCzasDnia (
+    CzasDniaID        SMALLINT     IDENTITY(1,1) NOT NULL,
+    Godzina           TINYINT      NOT NULL,   -- godzina 0-23
+    EtykietaGodziny   NVARCHAR(5)  NOT NULL,   -- '00:00' .. '23:00'
+    NrZmiany          TINYINT      NOT NULL,   -- numer zmiany 1/2/3
+    NazwaZmiany       NVARCHAR(20) NOT NULL,   -- 'I zmiana 06-14' itd.
+    PoraDnia          NVARCHAR(24) NOT NULL,   -- 4-godzinne pasmo doby (6 pasm)
+    TypOknaRuchu      NVARCHAR(24) NOT NULL,   -- Szczyt poranny / Miedzy szczytami / Szczyt popoludniowy / Wieczor / Noc
+    CzySzczyt         BIT          NOT NULL,   -- 1 = godziny szczytu (7-9, 16-18)
+    CzyNoc            BIT          NOT NULL,   -- 1 = 22:00-05:59
+    CzyOknoSniadaniowe BIT         NOT NULL,   -- 1 = 06:00-10:59 (kawa, sniadania)
+    CzyGodzinyPracy   BIT          NOT NULL,   -- 1 = 08:00-16:59
+    StrefaTaryfowa    NVARCHAR(15) NOT NULL,   -- Tania / Standardowa / Szczytowa
+    CONSTRAINT PK_DimCzasDnia PRIMARY KEY (CzasDniaID),
+    CONSTRAINT UQ_DimCzasDnia_Godzina UNIQUE (Godzina)
+);
+GO
+
+/* ---------- WYMIAR: METODA PLATNOSCI ---------- */
+CREATE TABLE dbo.DimPlatnosc (
+    PlatnoscID          INT          IDENTITY(1,1) NOT NULL,
+    KodPlatnosci        NVARCHAR(10) NOT NULL,   -- kod metody platnosci
+    NazwaMetody         NVARCHAR(40) NOT NULL,   -- nazwa handlowa metody
+    GrupaPlatnosci      NVARCHAR(20) NOT NULL,   -- Gotowka / Karta / Flotowa / Mobilna / Voucher / Przelew
+    KategoriaKanalu     NVARCHAR(20) NOT NULL,   -- Stacjonarna / Flota / Mobilna
+    Operator            NVARCHAR(30) NOT NULL,   -- operator / agent rozliczeniowy
+    CzyBezgotowkowa     BIT          NOT NULL,   -- 1 = platnosc bezgotowkowa
+    CzyFlotowa          BIT          NOT NULL,   -- 1 = platnosc flotowa (B2B)
+    TypDokumentu        NVARCHAR(20) NOT NULL,   -- Paragon / Faktura / Bon
+    ProwizjaProc        DECIMAL(5,2) NOT NULL,   -- prowizja operatora w %
+    TerminRozliczeniaDni TINYINT     NOT NULL,   -- termin rozliczenia w dniach
+    CONSTRAINT PK_DimPlatnosc PRIMARY KEY (PlatnoscID),
+    CONSTRAINT UQ_DimPlatnosc_Kod UNIQUE (KodPlatnosci)
+);
+GO
+
+/* ---------- WYMIAR: PROFIL POGODY ---------- */
+CREATE TABLE dbo.DimPogoda (
+    PogodaID        INT          IDENTITY(1,1) NOT NULL,
+    KodPogody       NVARCHAR(10) NOT NULL,   -- kod profilu pogodowego
+    NazwaProfilu    NVARCHAR(60) NOT NULL,   -- nazwa profilu (typ / temperatura / opad)
+    TypPogody       NVARCHAR(20) NOT NULL,   -- Sloneczna / Zachmurzona / Deszczowa / Burzowa / Sniezna / Mglista
+    KategoriaTemp   NVARCHAR(15) NOT NULL,   -- Mroz / Chlodno / Umiarkowanie / Cieplo / Upal
+    PoziomOpadow    NVARCHAR(15) NOT NULL,   -- Brak / Slabe / Umiarkowane / Intensywne
+    SilaWiatru      NVARCHAR(15) NOT NULL,   -- Slaby / Umiarkowany / Silny / Bardzo silny
+    CzyOpad         BIT          NOT NULL,   -- 1 = wystepuja opady
+    CzyMroz         BIT          NOT NULL,   -- 1 = temperatura ponizej 0 C
+    CzyUpal         BIT          NOT NULL,   -- 1 = temperatura powyzej 28 C
+    AlertPogodowy   NVARCHAR(20) NOT NULL,   -- Brak / Zolty / Pomaranczowy / Czerwony
+    WplywNaMyjnie   NVARCHAR(15) NOT NULL,   -- Pozytywny / Neutralny / Negatywny
+    CONSTRAINT PK_DimPogoda PRIMARY KEY (PogodaID),
+    CONSTRAINT UQ_DimPogoda_Kod UNIQUE (KodPogody)
+);
+GO
+
+/* ---------- WYMIAR: PROMOCJA ---------- */
+CREATE TABLE dbo.DimPromocja (
+    PromocjaID         INT          IDENTITY(1,1) NOT NULL,
+    KodPromocji        NVARCHAR(10) NOT NULL,  -- kod promocji (PR000 = brak promocji)
+    NazwaPromocji      NVARCHAR(60) NOT NULL,  -- nazwa akcji promocyjnej
+    TypPromocji        NVARCHAR(25) NOT NULL,  -- Rabat kwotowy / Rabat procentowy / Pakiet / Kupon / Program lojalnosciowy / Brak
+    KategoriaObjeta    NVARCHAR(20) NOT NULL,  -- Paliwa / Sklep / Uslugi / Calosc / Brak
+    KanalPromocji      NVARCHAR(20) NOT NULL,  -- Stacja / Aplikacja / Email / Social media / Brak
+    SegmentDocelowy    NVARCHAR(15) NOT NULL,  -- B2C / B2B / Wszyscy
+    PoziomRabatuProc   DECIMAL(5,2) NOT NULL,  -- poziom rabatu w %
+    CzyStala           BIT          NOT NULL,  -- 1 = promocja stala (ciagla)
+    CzyWymagaAplikacji BIT          NOT NULL,  -- 1 = wymaga uzycia aplikacji
+    CzyAktywna         BIT          NOT NULL,  -- 1 = promocja aktywna
+    CONSTRAINT PK_DimPromocja PRIMARY KEY (PromocjaID),
+    CONSTRAINT UQ_DimPromocja_Kod UNIQUE (KodPromocji)
+);
+GO
+
+/* ---------- WYMIAR: URZADZENIE STACJI ---------- */
+CREATE TABLE dbo.DimUrzadzenie (
+    UrzadzenieID        INT          IDENTITY(1,1) NOT NULL,
+    KodUrzadzenia       NVARCHAR(15) NOT NULL,  -- kod urzadzenia (UR-001-01)
+    NazwaUrzadzenia     NVARCHAR(60) NOT NULL,  -- nazwa urzadzenia
+    TypUrzadzenia       NVARCHAR(25) NOT NULL,  -- Dystrybutor paliwa / Dystrybutor AdBlue / Myjnia / Kasa fiskalna / Ekspres do kawy / Kompresor
+    Producent           NVARCHAR(30) NOT NULL,  -- producent (przypisany do jednego typu urzadzen)
+    Model               NVARCHAR(30) NOT NULL,  -- model urzadzenia
+    RokProdukcji        SMALLINT     NOT NULL,  -- rok produkcji
+    NazwaStacji         NVARCHAR(60) NOT NULL,  -- stacja, na ktorej stoi urzadzenie (denormalizacja)
+    Region              NVARCHAR(30) NOT NULL,  -- region stacji (denormalizacja)
+    CzySamoobslugowe    BIT          NOT NULL,  -- 1 = urzadzenie samoobslugowe
+    InterwalPrzegladuDni SMALLINT    NOT NULL,  -- interwal przegladow w dniach
+    StatusUrzadzenia    NVARCHAR(20) NOT NULL,  -- Sprawne / Przeglad / Awaria
+    CONSTRAINT PK_DimUrzadzenie PRIMARY KEY (UrzadzenieID),
+    CONSTRAINT UQ_DimUrzadzenie_Kod UNIQUE (KodUrzadzenia)
+);
+GO
+
+/* ---------- WYMIAR: KONKURENT (1 glowny konkurent na stacje) ---------- */
+CREATE TABLE dbo.DimKonkurent (
+    KonkurentID      INT          IDENTITY(1,1) NOT NULL,
+    KodKonkurenta    NVARCHAR(10) NOT NULL,  -- kod konkurenta (K001..K024)
+    NazwaKonkurenta  NVARCHAR(60) NOT NULL,  -- nazwa stacji konkurencji
+    Siec             NVARCHAR(30) NOT NULL,  -- siec / marka konkurenta
+    SegmentCenowy    NVARCHAR(15) NOT NULL,  -- Premium / Sredni / Ekonomiczny / Brak
+    Wojewodztwo      NVARCHAR(30) NOT NULL,
+    Miasto           NVARCHAR(40) NOT NULL,
+    OdlegloscKm      DECIMAL(5,1) NOT NULL,  -- odleglosc od naszej stacji w km
+    CzyMaMyjnie      BIT          NOT NULL,
+    CzyMaSklep       BIT          NOT NULL,
+    CzyCzynna24h     BIT          NOT NULL,
+    CzyLadowarkaEV   BIT          NOT NULL,
+    CONSTRAINT PK_DimKonkurent PRIMARY KEY (KonkurentID),
+    CONSTRAINT UQ_DimKonkurent_Kod UNIQUE (KodKonkurenta)
+);
+GO
+
+/* ---------- WYMIAR TECHNICZNY: KATEGORIA KOSZTU OPERACYJNEGO ---------- */
+CREATE TABLE dbo.DimKategoriaKosztu (
+    KategoriaKosztuID INT          IDENTITY(1,1) NOT NULL,
+    KategoriaKosztu   NVARCHAR(30) NOT NULL,  -- nazwa kategorii kosztu (klucz biznesowy)
+    GrupaKosztu       NVARCHAR(20) NOT NULL,  -- Osobowe / Lokal / Media / Ochrona / Eksploatacja
+    UdzialProc        DECIMAL(5,2) NOT NULL,  -- udzial kategorii w koszcie bazowym stacji (%)
+    CzyKosztStaly     BIT          NOT NULL,  -- 1 = koszt staly (nie zalezny od sprzedazy)
+    Opis              NVARCHAR(80) NOT NULL,  -- opis kategorii kosztu
+    CONSTRAINT PK_DimKategoriaKosztu PRIMARY KEY (KategoriaKosztuID),
+    CONSTRAINT UQ_DimKategoriaKosztu UNIQUE (KategoriaKosztu)
+);
+GO
+
 /* ============================================================================
-   2. TABELE FAKTÓW
+   2. TABELE FAKTOW - 6 tabel rozszerzanych (nowe klucze obce)
    ============================================================================ */
 
 /* ---------- FAKT: SPRZEDAZ PALIW (transakcja tankowania) ---------- */
@@ -158,10 +292,14 @@ CREATE TABLE dbo.FactSprzedazPaliw (
     SprzedazPaliwID     BIGINT       IDENTITY(1,1) NOT NULL,
     NrTransakcji        NVARCHAR(24) NOT NULL,   -- numer dokumentu sprzedazy
     DataID              INT          NOT NULL,   -- FK -> DimData
+    CzasDniaID          SMALLINT     NOT NULL,   -- FK -> DimCzasDnia (godzina tankowania)
     StacjaID            INT          NOT NULL,   -- FK -> DimStacja
     ProduktID           INT          NOT NULL,   -- FK -> DimProdukt
     KlientID            INT          NOT NULL,   -- FK -> DimKlient
     PracownikID         INT          NOT NULL,   -- FK -> DimPracownik
+    PlatnoscID          INT          NOT NULL,   -- FK -> DimPlatnosc
+    PromocjaID          INT          NOT NULL,   -- FK -> DimPromocja (ID=1 = brak promocji)
+    UrzadzenieID        INT          NOT NULL,   -- FK -> DimUrzadzenie (dystrybutor paliwa)
     IloscLitrow         DECIMAL(10,3) NOT NULL,  -- liczba zatankowanych litrow
     CenaJednostkowa     DECIMAL(8,3)  NOT NULL,  -- cena sprzedazy netto za litr
     WartoscNetto        DECIMAL(12,2) NOT NULL,  -- wartosc sprzedazy netto
@@ -169,11 +307,15 @@ CREATE TABLE dbo.FactSprzedazPaliw (
     KosztZakupu         DECIMAL(12,2) NOT NULL,  -- koszt zakupu paliwa (wg ceny zakupu dnia)
     RabatKwotowy        DECIMAL(10,2) NOT NULL,  -- udzielony rabat kwotowy
     CONSTRAINT PK_FactSprzedazPaliw PRIMARY KEY (SprzedazPaliwID),
-    CONSTRAINT FK_FSP_Data      FOREIGN KEY (DataID)      REFERENCES dbo.DimData(DataID),
-    CONSTRAINT FK_FSP_Stacja    FOREIGN KEY (StacjaID)    REFERENCES dbo.DimStacja(StacjaID),
-    CONSTRAINT FK_FSP_Produkt   FOREIGN KEY (ProduktID)   REFERENCES dbo.DimProdukt(ProduktID),
-    CONSTRAINT FK_FSP_Klient    FOREIGN KEY (KlientID)    REFERENCES dbo.DimKlient(KlientID),
-    CONSTRAINT FK_FSP_Pracownik FOREIGN KEY (PracownikID) REFERENCES dbo.DimPracownik(PracownikID)
+    CONSTRAINT FK_FSP_Data      FOREIGN KEY (DataID)       REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FSP_CzasDnia  FOREIGN KEY (CzasDniaID)   REFERENCES dbo.DimCzasDnia(CzasDniaID),
+    CONSTRAINT FK_FSP_Stacja    FOREIGN KEY (StacjaID)     REFERENCES dbo.DimStacja(StacjaID),
+    CONSTRAINT FK_FSP_Produkt   FOREIGN KEY (ProduktID)    REFERENCES dbo.DimProdukt(ProduktID),
+    CONSTRAINT FK_FSP_Klient    FOREIGN KEY (KlientID)     REFERENCES dbo.DimKlient(KlientID),
+    CONSTRAINT FK_FSP_Pracownik FOREIGN KEY (PracownikID)  REFERENCES dbo.DimPracownik(PracownikID),
+    CONSTRAINT FK_FSP_Platnosc  FOREIGN KEY (PlatnoscID)   REFERENCES dbo.DimPlatnosc(PlatnoscID),
+    CONSTRAINT FK_FSP_Promocja  FOREIGN KEY (PromocjaID)   REFERENCES dbo.DimPromocja(PromocjaID),
+    CONSTRAINT FK_FSP_Urzadzenie FOREIGN KEY (UrzadzenieID) REFERENCES dbo.DimUrzadzenie(UrzadzenieID)
 );
 GO
 
@@ -182,10 +324,13 @@ CREATE TABLE dbo.FactSprzedazSklepu (
     SprzedazSklepuID BIGINT       IDENTITY(1,1) NOT NULL,
     NrTransakcji     NVARCHAR(24) NOT NULL,   -- numer paragonu
     DataID           INT          NOT NULL,   -- FK -> DimData
+    CzasDniaID       SMALLINT     NOT NULL,   -- FK -> DimCzasDnia (godzina zakupu)
     StacjaID         INT          NOT NULL,   -- FK -> DimStacja
     ProduktID        INT          NOT NULL,   -- FK -> DimProdukt
     KlientID         INT          NOT NULL,   -- FK -> DimKlient
     PracownikID      INT          NOT NULL,   -- FK -> DimPracownik
+    PlatnoscID       INT          NOT NULL,   -- FK -> DimPlatnosc
+    PromocjaID       INT          NOT NULL,   -- FK -> DimPromocja
     IloscSztuk       INT          NOT NULL,   -- liczba sprzedanych sztuk
     CenaJednostkowa  DECIMAL(8,2) NOT NULL,   -- cena sprzedazy netto za sztuke
     WartoscNetto     DECIMAL(12,2) NOT NULL,  -- wartosc sprzedazy netto
@@ -194,10 +339,13 @@ CREATE TABLE dbo.FactSprzedazSklepu (
     RabatKwotowy     DECIMAL(10,2) NOT NULL,  -- udzielony rabat kwotowy
     CONSTRAINT PK_FactSprzedazSklepu PRIMARY KEY (SprzedazSklepuID),
     CONSTRAINT FK_FSS_Data      FOREIGN KEY (DataID)      REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FSS_CzasDnia  FOREIGN KEY (CzasDniaID)  REFERENCES dbo.DimCzasDnia(CzasDniaID),
     CONSTRAINT FK_FSS_Stacja    FOREIGN KEY (StacjaID)    REFERENCES dbo.DimStacja(StacjaID),
     CONSTRAINT FK_FSS_Produkt   FOREIGN KEY (ProduktID)   REFERENCES dbo.DimProdukt(ProduktID),
     CONSTRAINT FK_FSS_Klient    FOREIGN KEY (KlientID)    REFERENCES dbo.DimKlient(KlientID),
-    CONSTRAINT FK_FSS_Pracownik FOREIGN KEY (PracownikID) REFERENCES dbo.DimPracownik(PracownikID)
+    CONSTRAINT FK_FSS_Pracownik FOREIGN KEY (PracownikID) REFERENCES dbo.DimPracownik(PracownikID),
+    CONSTRAINT FK_FSS_Platnosc  FOREIGN KEY (PlatnoscID)  REFERENCES dbo.DimPlatnosc(PlatnoscID),
+    CONSTRAINT FK_FSS_Promocja  FOREIGN KEY (PromocjaID)  REFERENCES dbo.DimPromocja(PromocjaID)
 );
 GO
 
@@ -228,22 +376,32 @@ CREATE TABLE dbo.FactUslugi (
     UslugaID         BIGINT       IDENTITY(1,1) NOT NULL,
     NrZlecenia       NVARCHAR(24) NOT NULL,   -- numer zlecenia uslugi
     DataID           INT          NOT NULL,   -- FK -> DimData
+    CzasDniaID       SMALLINT     NOT NULL,   -- FK -> DimCzasDnia (godzina przyjecia zlecenia)
     StacjaID         INT          NOT NULL,   -- FK -> DimStacja
     ProduktID        INT          NOT NULL,   -- FK -> DimProdukt (pozycja kategorii Uslugi)
     KlientID         INT          NOT NULL,   -- FK -> DimKlient
     PracownikID      INT          NOT NULL,   -- FK -> DimPracownik
+    PlatnoscID       INT          NOT NULL,   -- FK -> DimPlatnosc
+    PogodaID         INT          NOT NULL,   -- FK -> DimPogoda (profil pogody dnia i stacji)
+    PromocjaID       INT          NOT NULL,   -- FK -> DimPromocja
+    UrzadzenieID     INT          NOT NULL,   -- FK -> DimUrzadzenie (myjnia / kompresor)
     LiczbaUslug      TINYINT      NOT NULL,   -- liczba wykonanych uslug
     CzasTrwaniaMin   SMALLINT     NOT NULL,   -- czas trwania uslugi w minutach
     WartoscNetto     DECIMAL(10,2) NOT NULL,  -- wartosc uslugi netto
     WartoscBrutto    DECIMAL(10,2) NOT NULL,  -- wartosc uslugi brutto
-    KosztMaterialow  DECIMAL(10,2) NOT NULL,  -- koszt materialow / srodkow czystosci
+    KosztMaterialow  DECIMAL(10,2) NOT NULL,  -- koszt materialow / srodkow czyszczacych
     RabatKwotowy     DECIMAL(10,2) NOT NULL,  -- udzielony rabat kwotowy
     CONSTRAINT PK_FactUslugi PRIMARY KEY (UslugaID),
-    CONSTRAINT FK_FU_Data      FOREIGN KEY (DataID)      REFERENCES dbo.DimData(DataID),
-    CONSTRAINT FK_FU_Stacja    FOREIGN KEY (StacjaID)    REFERENCES dbo.DimStacja(StacjaID),
-    CONSTRAINT FK_FU_Produkt   FOREIGN KEY (ProduktID)   REFERENCES dbo.DimProdukt(ProduktID),
-    CONSTRAINT FK_FU_Klient    FOREIGN KEY (KlientID)    REFERENCES dbo.DimKlient(KlientID),
-    CONSTRAINT FK_FU_Pracownik FOREIGN KEY (PracownikID) REFERENCES dbo.DimPracownik(PracownikID)
+    CONSTRAINT FK_FU_Data       FOREIGN KEY (DataID)       REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FU_CzasDnia   FOREIGN KEY (CzasDniaID)   REFERENCES dbo.DimCzasDnia(CzasDniaID),
+    CONSTRAINT FK_FU_Stacja     FOREIGN KEY (StacjaID)     REFERENCES dbo.DimStacja(StacjaID),
+    CONSTRAINT FK_FU_Produkt    FOREIGN KEY (ProduktID)    REFERENCES dbo.DimProdukt(ProduktID),
+    CONSTRAINT FK_FU_Klient     FOREIGN KEY (KlientID)     REFERENCES dbo.DimKlient(KlientID),
+    CONSTRAINT FK_FU_Pracownik  FOREIGN KEY (PracownikID)  REFERENCES dbo.DimPracownik(PracownikID),
+    CONSTRAINT FK_FU_Platnosc   FOREIGN KEY (PlatnoscID)   REFERENCES dbo.DimPlatnosc(PlatnoscID),
+    CONSTRAINT FK_FU_Pogoda     FOREIGN KEY (PogodaID)     REFERENCES dbo.DimPogoda(PogodaID),
+    CONSTRAINT FK_FU_Promocja   FOREIGN KEY (PromocjaID)   REFERENCES dbo.DimPromocja(PromocjaID),
+    CONSTRAINT FK_FU_Urzadzenie FOREIGN KEY (UrzadzenieID) REFERENCES dbo.DimUrzadzenie(UrzadzenieID)
 );
 GO
 
@@ -253,6 +411,7 @@ CREATE TABLE dbo.FactStanyZbiornikow (
     DataID               INT          NOT NULL,  -- FK -> DimData
     StacjaID             INT          NOT NULL,  -- FK -> DimStacja
     ProduktID            INT          NOT NULL,  -- FK -> DimProdukt (produkt paliwowy)
+    PogodaID             INT          NOT NULL,  -- FK -> DimPogoda (profil pogody dnia i stacji)
     StanLitrow           DECIMAL(12,3) NOT NULL, -- stan magazynowy na koniec dnia w litrach
     PojemnoscZbiornika   DECIMAL(12,3) NOT NULL, -- pojemnosc zbiornika w litrach
     IloscSprzedanaDnia   DECIMAL(12,3) NOT NULL, -- sprzedaz danego dnia w litrach
@@ -262,7 +421,8 @@ CREATE TABLE dbo.FactStanyZbiornikow (
     CONSTRAINT PK_FactStanyZbiornikow PRIMARY KEY (StanID),
     CONSTRAINT FK_FSZ_Data    FOREIGN KEY (DataID)    REFERENCES dbo.DimData(DataID),
     CONSTRAINT FK_FSZ_Stacja  FOREIGN KEY (StacjaID)  REFERENCES dbo.DimStacja(StacjaID),
-    CONSTRAINT FK_FSZ_Produkt FOREIGN KEY (ProduktID) REFERENCES dbo.DimProdukt(ProduktID)
+    CONSTRAINT FK_FSZ_Produkt FOREIGN KEY (ProduktID) REFERENCES dbo.DimProdukt(ProduktID),
+    CONSTRAINT FK_FSZ_Pogoda  FOREIGN KEY (PogodaID)  REFERENCES dbo.DimPogoda(PogodaID)
 );
 GO
 
@@ -272,41 +432,234 @@ CREATE TABLE dbo.FactCenyDnia (
     DataID               INT          NOT NULL,  -- FK -> DimData
     StacjaID             INT          NOT NULL,  -- FK -> DimStacja
     ProduktID            INT          NOT NULL,  -- FK -> DimProdukt (produkt paliwowy)
+    KonkurentID          INT          NOT NULL,  -- FK -> DimKonkurent (glowny konkurent stacji)
     CenaSprzedazyNetto   DECIMAL(8,3) NOT NULL,  -- cena sprzedazy netto za litr
     CenaSprzedazyBrutto  DECIMAL(8,3) NOT NULL,  -- cena sprzedazy brutto za litr
     CenaZakupuNetto      DECIMAL(8,3) NOT NULL,  -- cena zakupu netto za litr
     CenaKonkurencjiNetto DECIMAL(8,3) NOT NULL,  -- cena netto najblizszej konkurencji
     LiczbaZmianCeny      TINYINT      NOT NULL,  -- liczba zmian ceny w ciagu dnia
     CONSTRAINT PK_FactCenyDnia PRIMARY KEY (CenaID),
-    CONSTRAINT FK_FCD_Data    FOREIGN KEY (DataID)    REFERENCES dbo.DimData(DataID),
-    CONSTRAINT FK_FCD_Stacja  FOREIGN KEY (StacjaID)  REFERENCES dbo.DimStacja(StacjaID),
-    CONSTRAINT FK_FCD_Produkt FOREIGN KEY (ProduktID) REFERENCES dbo.DimProdukt(ProduktID)
+    CONSTRAINT FK_FCD_Data      FOREIGN KEY (DataID)      REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FCD_Stacja    FOREIGN KEY (StacjaID)    REFERENCES dbo.DimStacja(StacjaID),
+    CONSTRAINT FK_FCD_Produkt   FOREIGN KEY (ProduktID)   REFERENCES dbo.DimProdukt(ProduktID),
+    CONSTRAINT FK_FCD_Konkurent FOREIGN KEY (KonkurentID) REFERENCES dbo.DimKonkurent(KonkurentID)
 );
 GO
 
 /* ============================================================================
-   3. INDEKSY (przyspieszaja ladowanie i zapytania analityczne)
+   3. NOWE TABELE FAKTOW
    ============================================================================ */
-CREATE INDEX IX_FSP_Data    ON dbo.FactSprzedazPaliw (DataID)     INCLUDE (IloscLitrow, WartoscNetto, KosztZakupu, RabatKwotowy);
-CREATE INDEX IX_FSP_Stacja  ON dbo.FactSprzedazPaliw (StacjaID)   INCLUDE (IloscLitrow, WartoscNetto);
-CREATE INDEX IX_FSP_Produkt ON dbo.FactSprzedazPaliw (ProduktID)  INCLUDE (IloscLitrow, WartoscNetto);
 
-CREATE INDEX IX_FSS_Data    ON dbo.FactSprzedazSklepu (DataID)    INCLUDE (IloscSztuk, WartoscNetto, KosztTowaru);
-CREATE INDEX IX_FSS_Stacja  ON dbo.FactSprzedazSklepu (StacjaID)  INCLUDE (IloscSztuk, WartoscNetto);
-CREATE INDEX IX_FSS_Produkt ON dbo.FactSprzedazSklepu (ProduktID) INCLUDE (IloscSztuk, WartoscNetto);
-
-CREATE INDEX IX_FD_Data     ON dbo.FactDostawy (DataID)   INCLUDE (IloscDostarczona, WartoscDostawyNetto, KosztTransportu);
-CREATE INDEX IX_FD_Dostawca ON dbo.FactDostawy (DostawcaID) INCLUDE (IloscDostarczona, WartoscDostawyNetto);
-
-CREATE INDEX IX_FU_Data     ON dbo.FactUslugi (DataID)   INCLUDE (LiczbaUslug, WartoscNetto, CzasTrwaniaMin);
-CREATE INDEX IX_FU_Stacja   ON dbo.FactUslugi (StacjaID) INCLUDE (LiczbaUslug, WartoscNetto);
-
-CREATE INDEX IX_FSZ_Data    ON dbo.FactStanyZbiornikow (DataID)   INCLUDE (StanLitrow, IloscSprzedanaDnia, IloscDostarczonaDnia);
-CREATE INDEX IX_FSZ_Stacja  ON dbo.FactStanyZbiornikow (StacjaID) INCLUDE (StanLitrow, PojemnoscZbiornika);
-
-CREATE INDEX IX_FCD_Data    ON dbo.FactCenyDnia (DataID)   INCLUDE (CenaSprzedazyNetto, CenaZakupuNetto);
-CREATE INDEX IX_FCD_Stacja  ON dbo.FactCenyDnia (StacjaID) INCLUDE (CenaSprzedazyNetto, CenaZakupuNetto);
+/* ---------- FAKT: BUDZET / PLAN (miesiac x stacja x produkt) ---------- */
+CREATE TABLE dbo.FactBudzetPlan (
+    BudzetPlanID      BIGINT       IDENTITY(1,1) NOT NULL,
+    DataID            INT          NOT NULL,  -- FK -> DimData (pierwszy dzien miesiaca)
+    StacjaID          INT          NOT NULL,  -- FK -> DimStacja
+    ProduktID         INT          NOT NULL,  -- FK -> DimProdukt
+    PlanIlosc         DECIMAL(14,3) NOT NULL, -- planowana ilosc (litry / sztuki / uslugi)
+    PlanWartoscNetto  DECIMAL(14,2) NOT NULL, -- planowana wartosc sprzedazy netto
+    PlanKoszt         DECIMAL(14,2) NOT NULL, -- planowany koszt (zakupu / materialow)
+    PlanMarza         DECIMAL(14,2) NOT NULL, -- planowana marza = plan wartosc - plan koszt
+    LiczbaDniMiesiaca TINYINT      NOT NULL, -- liczba dni w miesiacu budzetowym
+    CONSTRAINT PK_FactBudzetPlan PRIMARY KEY (BudzetPlanID),
+    CONSTRAINT FK_FBP_Data    FOREIGN KEY (DataID)    REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FBP_Stacja  FOREIGN KEY (StacjaID)  REFERENCES dbo.DimStacja(StacjaID),
+    CONSTRAINT FK_FBP_Produkt FOREIGN KEY (ProduktID) REFERENCES dbo.DimProdukt(ProduktID),
+    CONSTRAINT UQ_FBP_Ziarno  UNIQUE (DataID, StacjaID, ProduktID)
+);
 GO
 
-PRINT 'Hurtownia HurtowniaPaliwa utworzona poprawnie.';
+/* ---------- FAKT: PROGRAM LOJALNOSCIOWY (operacja punktowa klienta) ---------- */
+CREATE TABLE dbo.FactProgramLojalnosciowy (
+    LojalnoscID        BIGINT       IDENTITY(1,1) NOT NULL,
+    NrOperacji         NVARCHAR(28) NOT NULL,  -- numer operacji punktowej (unikalny)
+    DataID             INT          NOT NULL,  -- FK -> DimData
+    CzasDniaID         SMALLINT     NOT NULL,  -- FK -> DimCzasDnia
+    StacjaID           INT          NOT NULL,  -- FK -> DimStacja
+    KlientID           INT          NOT NULL,  -- FK -> DimKlient (klient zarejestrowany, ID > 1)
+    PlatnoscID         INT          NOT NULL,  -- FK -> DimPlatnosc
+    PromocjaID         INT          NOT NULL,  -- FK -> DimPromocja
+    PunktyNaliczone    INT          NOT NULL,  -- liczba naliczonych punktow
+    PunktyWydane       INT          NOT NULL,  -- liczba wymienionych (spalonych) punktow
+    WartoscNagrodyNetto DECIMAL(10,2) NOT NULL, -- wartosc netto wydanej nagrody
+    KosztNagrodyNetto  DECIMAL(10,2) NOT NULL, -- koszt netto nagrody dla sieci
+    LiczbaOperacji     TINYINT      NOT NULL,  -- liczba operacji w ramach transakcji punktowej
+    CONSTRAINT PK_FactProgramLojalnosciowy PRIMARY KEY (LojalnoscID),
+    CONSTRAINT FK_FPL_Data     FOREIGN KEY (DataID)     REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FPL_CzasDnia FOREIGN KEY (CzasDniaID) REFERENCES dbo.DimCzasDnia(CzasDniaID),
+    CONSTRAINT FK_FPL_Stacja   FOREIGN KEY (StacjaID)   REFERENCES dbo.DimStacja(StacjaID),
+    CONSTRAINT FK_FPL_Klient   FOREIGN KEY (KlientID)   REFERENCES dbo.DimKlient(KlientID),
+    CONSTRAINT FK_FPL_Platnosc FOREIGN KEY (PlatnoscID) REFERENCES dbo.DimPlatnosc(PlatnoscID),
+    CONSTRAINT FK_FPL_Promocja FOREIGN KEY (PromocjaID) REFERENCES dbo.DimPromocja(PromocjaID),
+    CONSTRAINT UQ_FPL_NrOperacji UNIQUE (NrOperacji)
+);
+GO
+
+/* ---------- FAKT: AWARIE SERWIS (zdarzenie awarii / przestoju) ---------- */
+CREATE TABLE dbo.FactAwarieSerwis (
+    AwarieID            BIGINT       IDENTITY(1,1) NOT NULL,
+    NrZgloszenia        NVARCHAR(28) NOT NULL, -- numer zgloszenia serwisowego (unikalny)
+    DataID              INT          NOT NULL, -- FK -> DimData
+    CzasDniaID          SMALLINT     NOT NULL, -- FK -> DimCzasDnia (godzina zgloszenia)
+    StacjaID            INT          NOT NULL, -- FK -> DimStacja
+    PracownikID         INT          NOT NULL, -- FK -> DimPracownik (osoba zglaszajaca / serwisant)
+    PogodaID            INT          NOT NULL, -- FK -> DimPogoda
+    UrzadzenieID        INT          NOT NULL, -- FK -> DimUrzadzenie
+    LiczbaAwarii        TINYINT      NOT NULL, -- liczba awarii w zdarzeniu (zwykle 1)
+    CzasPrzestojuMin    SMALLINT     NOT NULL, -- czas przestoju urzadzenia w minutach
+    CzasReakcjiMin      SMALLINT     NOT NULL, -- czas reakcji serwisu w minutach
+    KosztNaprawyNetto   DECIMAL(10,2) NOT NULL, -- koszt naprawy netto
+    SzacowanaStrataNetto DECIMAL(12,2) NOT NULL, -- szacowana strata sprzedazy netto
+    CONSTRAINT PK_FactAwarieSerwis PRIMARY KEY (AwarieID),
+    CONSTRAINT FK_FAS_Data       FOREIGN KEY (DataID)       REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FAS_CzasDnia   FOREIGN KEY (CzasDniaID)   REFERENCES dbo.DimCzasDnia(CzasDniaID),
+    CONSTRAINT FK_FAS_Stacja     FOREIGN KEY (StacjaID)     REFERENCES dbo.DimStacja(StacjaID),
+    CONSTRAINT FK_FAS_Pracownik  FOREIGN KEY (PracownikID)  REFERENCES dbo.DimPracownik(PracownikID),
+    CONSTRAINT FK_FAS_Pogoda     FOREIGN KEY (PogodaID)     REFERENCES dbo.DimPogoda(PogodaID),
+    CONSTRAINT FK_FAS_Urzadzenie FOREIGN KEY (UrzadzenieID) REFERENCES dbo.DimUrzadzenie(UrzadzenieID),
+    CONSTRAINT UQ_FAS_NrZgloszenia UNIQUE (NrZgloszenia)
+);
+GO
+
+/* ---------- FAKT: KOSZTY OPERACYJNE (miesiac x stacja x kategoria kosztu) ---------- */
+CREATE TABLE dbo.FactKosztyOperacyjne (
+    KosztOperacyjnyID BIGINT       IDENTITY(1,1) NOT NULL,
+    DataID            INT          NOT NULL,  -- FK -> DimData (pierwszy dzien miesiaca)
+    StacjaID          INT          NOT NULL,  -- FK -> DimStacja
+    KategoriaKosztuID INT          NOT NULL,  -- FK -> DimKategoriaKosztu
+    KategoriaKosztu   NVARCHAR(30) NOT NULL,  -- kategoria kosztu (kolumna zdegenerowana - etykieta w faktach)
+    KwotaNetto        DECIMAL(12,2) NOT NULL, -- kwota kosztu netto
+    KwotaBrutto       DECIMAL(12,2) NOT NULL, -- kwota kosztu brutto
+    KwotaPlanNetto    DECIMAL(12,2) NOT NULL, -- planowana kwota kosztu netto
+    LiczbaFaktur      TINYINT      NOT NULL,  -- liczba faktur w miesiacu
+    LiczbaJednostek   DECIMAL(12,2) NOT NULL, -- liczba jednostek (kWh, m3, etaty)
+    CONSTRAINT PK_FactKosztyOperacyjne PRIMARY KEY (KosztOperacyjnyID),
+    CONSTRAINT FK_FKO_Data   FOREIGN KEY (DataID)   REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FKO_Stacja FOREIGN KEY (StacjaID) REFERENCES dbo.DimStacja(StacjaID),
+    CONSTRAINT FK_FKO_Kategoria FOREIGN KEY (KategoriaKosztuID) REFERENCES dbo.DimKategoriaKosztu(KategoriaKosztuID),
+    CONSTRAINT UQ_FKO_Ziarno UNIQUE (DataID, StacjaID, KategoriaKosztu)
+);
+GO
+
+/* ---------- FAKT: STRATY INWENTARYZACYJNE (miesiac x stacja x produkt) ---------- */
+CREATE TABLE dbo.FactStratyInwentaryzacja (
+    StrataID              BIGINT       IDENTITY(1,1) NOT NULL,
+    DataID                INT          NOT NULL, -- FK -> DimData (pierwszy dzien miesiaca)
+    StacjaID              INT          NOT NULL, -- FK -> DimStacja
+    ProduktID             INT          NOT NULL, -- FK -> DimProdukt
+    PracownikID           INT          NOT NULL, -- FK -> DimPracownik (osoba odpowiedzialna)
+    IloscUbytku           DECIMAL(12,3) NOT NULL, -- ilosc ubytku / niezgodnosci
+    WartoscStratyNetto    DECIMAL(12,2) NOT NULL, -- wartosc ubytku w cenie sprzedazy netto
+    KosztZakupuStraty     DECIMAL(12,2) NOT NULL, -- koszt zakupu utraconego towaru
+    WartoscOdzyskanaNetto DECIMAL(12,2) NOT NULL, -- wartosc odzyskana (np. odszkodowanie)
+    LiczbaZdarzen         TINYINT      NOT NULL, -- liczba zdarzen inwentaryzacyjnych
+    CONSTRAINT PK_FactStratyInwentaryzacja PRIMARY KEY (StrataID),
+    CONSTRAINT FK_FSI_Data      FOREIGN KEY (DataID)      REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FSI_Stacja    FOREIGN KEY (StacjaID)    REFERENCES dbo.DimStacja(StacjaID),
+    CONSTRAINT FK_FSI_Produkt   FOREIGN KEY (ProduktID)   REFERENCES dbo.DimProdukt(ProduktID),
+    CONSTRAINT FK_FSI_Pracownik FOREIGN KEY (PracownikID) REFERENCES dbo.DimPracownik(PracownikID),
+    CONSTRAINT UQ_FSI_Ziarno    UNIQUE (DataID, StacjaID, ProduktID)
+);
+GO
+
+/* ---------- FAKT: OPINIE I REKLAMACJE (ankieta NPS / zgloszenie) ---------- */
+CREATE TABLE dbo.FactOpinieReklamacje (
+    OpiniaID              BIGINT       IDENTITY(1,1) NOT NULL,
+    NrZgloszenia          NVARCHAR(28) NOT NULL, -- numer ankiety / zgloszenia (unikalny)
+    DataID                INT          NOT NULL, -- FK -> DimData
+    CzasDniaID            SMALLINT     NOT NULL, -- FK -> DimCzasDnia
+    StacjaID              INT          NOT NULL, -- FK -> DimStacja
+    KlientID              INT          NOT NULL, -- FK -> DimKlient
+    PracownikID           INT          NOT NULL, -- FK -> DimPracownik
+    PogodaID              INT          NOT NULL, -- FK -> DimPogoda
+    OcenaObslugi          TINYINT      NOT NULL, -- ocena obslugi 1-5
+    OcenaCzystosci        TINYINT      NOT NULL, -- ocena czystosci 1-5
+    WynikNPS              TINYINT      NOT NULL, -- wskaznik NPS 0-10
+    CzasRozpatrzeniaMin   INT          NOT NULL, -- czas rozpatrzenia reklamacji w minutach
+    KwotaRekompensatyNetto DECIMAL(10,2) NOT NULL, -- kwota rekompensaty netto
+    LiczbaZgloszen        TINYINT      NOT NULL, -- 1 = reklamacja, 0 = ankieta
+    CONSTRAINT PK_FactOpinieReklamacje PRIMARY KEY (OpiniaID),
+    CONSTRAINT FK_FOR_Data       FOREIGN KEY (DataID)       REFERENCES dbo.DimData(DataID),
+    CONSTRAINT FK_FOR_CzasDnia   FOREIGN KEY (CzasDniaID)   REFERENCES dbo.DimCzasDnia(CzasDniaID),
+    CONSTRAINT FK_FOR_Stacja     FOREIGN KEY (StacjaID)     REFERENCES dbo.DimStacja(StacjaID),
+    CONSTRAINT FK_FOR_Klient     FOREIGN KEY (KlientID)     REFERENCES dbo.DimKlient(KlientID),
+    CONSTRAINT FK_FOR_Pracownik  FOREIGN KEY (PracownikID)  REFERENCES dbo.DimPracownik(PracownikID),
+    CONSTRAINT FK_FOR_Pogoda     FOREIGN KEY (PogodaID)     REFERENCES dbo.DimPogoda(PogodaID),
+    CONSTRAINT UQ_FOR_NrZgloszenia UNIQUE (NrZgloszenia)
+);
+GO
+
+/* ============================================================================
+   4. INDEKSY (przyspieszaja ladowanie i przetwarzanie kostki SSAS)
+   ============================================================================ */
+CREATE INDEX IX_FSP_Data       ON dbo.FactSprzedazPaliw (DataID)       INCLUDE (IloscLitrow, WartoscNetto, KosztZakupu, RabatKwotowy);
+CREATE INDEX IX_FSP_Stacja     ON dbo.FactSprzedazPaliw (StacjaID)     INCLUDE (IloscLitrow, WartoscNetto);
+CREATE INDEX IX_FSP_Produkt    ON dbo.FactSprzedazPaliw (ProduktID)    INCLUDE (IloscLitrow, WartoscNetto);
+CREATE INDEX IX_FSP_CzasDnia   ON dbo.FactSprzedazPaliw (CzasDniaID)   INCLUDE (IloscLitrow, WartoscNetto);
+CREATE INDEX IX_FSP_Platnosc   ON dbo.FactSprzedazPaliw (PlatnoscID)   INCLUDE (WartoscNetto);
+CREATE INDEX IX_FSP_Promocja   ON dbo.FactSprzedazPaliw (PromocjaID)   INCLUDE (WartoscNetto, RabatKwotowy);
+CREATE INDEX IX_FSP_Urzadzenie ON dbo.FactSprzedazPaliw (UrzadzenieID) INCLUDE (IloscLitrow);
+
+CREATE INDEX IX_FSS_Data     ON dbo.FactSprzedazSklepu (DataID)     INCLUDE (IloscSztuk, WartoscNetto, KosztTowaru);
+CREATE INDEX IX_FSS_Stacja   ON dbo.FactSprzedazSklepu (StacjaID)   INCLUDE (IloscSztuk, WartoscNetto);
+CREATE INDEX IX_FSS_Produkt  ON dbo.FactSprzedazSklepu (ProduktID)  INCLUDE (IloscSztuk, WartoscNetto);
+CREATE INDEX IX_FSS_CzasDnia ON dbo.FactSprzedazSklepu (CzasDniaID) INCLUDE (WartoscNetto);
+CREATE INDEX IX_FSS_Platnosc ON dbo.FactSprzedazSklepu (PlatnoscID) INCLUDE (WartoscNetto);
+CREATE INDEX IX_FSS_Promocja ON dbo.FactSprzedazSklepu (PromocjaID) INCLUDE (WartoscNetto, RabatKwotowy);
+
+CREATE INDEX IX_FD_Data     ON dbo.FactDostawy (DataID)    INCLUDE (IloscDostarczona, WartoscDostawyNetto, KosztTransportu);
+CREATE INDEX IX_FD_Dostawca ON dbo.FactDostawy (DostawcaID) INCLUDE (IloscDostarczona, WartoscDostawyNetto);
+
+CREATE INDEX IX_FU_Data       ON dbo.FactUslugi (DataID)       INCLUDE (LiczbaUslug, WartoscNetto, CzasTrwaniaMin);
+CREATE INDEX IX_FU_Stacja     ON dbo.FactUslugi (StacjaID)     INCLUDE (LiczbaUslug, WartoscNetto);
+CREATE INDEX IX_FU_CzasDnia   ON dbo.FactUslugi (CzasDniaID)   INCLUDE (WartoscNetto);
+CREATE INDEX IX_FU_Platnosc   ON dbo.FactUslugi (PlatnoscID)   INCLUDE (WartoscNetto);
+CREATE INDEX IX_FU_Pogoda     ON dbo.FactUslugi (PogodaID)     INCLUDE (WartoscNetto);
+CREATE INDEX IX_FU_Promocja   ON dbo.FactUslugi (PromocjaID)   INCLUDE (WartoscNetto);
+CREATE INDEX IX_FU_Urzadzenie ON dbo.FactUslugi (UrzadzenieID) INCLUDE (LiczbaUslug, CzasTrwaniaMin);
+
+CREATE INDEX IX_FSZ_Data   ON dbo.FactStanyZbiornikow (DataID)   INCLUDE (StanLitrow, IloscSprzedanaDnia, IloscDostarczonaDnia);
+CREATE INDEX IX_FSZ_Stacja ON dbo.FactStanyZbiornikow (StacjaID) INCLUDE (StanLitrow, PojemnoscZbiornika);
+CREATE INDEX IX_FSZ_Pogoda ON dbo.FactStanyZbiornikow (PogodaID) INCLUDE (StanLitrow, TemperaturaZbiornika);
+
+CREATE INDEX IX_FCD_Data      ON dbo.FactCenyDnia (DataID)      INCLUDE (CenaSprzedazyNetto, CenaZakupuNetto);
+CREATE INDEX IX_FCD_Stacja    ON dbo.FactCenyDnia (StacjaID)    INCLUDE (CenaSprzedazyNetto, CenaZakupuNetto);
+CREATE INDEX IX_FCD_Konkurent ON dbo.FactCenyDnia (KonkurentID) INCLUDE (CenaSprzedazyNetto, CenaKonkurencjiNetto);
+
+CREATE INDEX IX_FBP_Data    ON dbo.FactBudzetPlan (DataID)    INCLUDE (PlanIlosc, PlanWartoscNetto, PlanMarza);
+CREATE INDEX IX_FBP_Stacja  ON dbo.FactBudzetPlan (StacjaID)  INCLUDE (PlanWartoscNetto, PlanMarza);
+CREATE INDEX IX_FBP_Produkt ON dbo.FactBudzetPlan (ProduktID) INCLUDE (PlanWartoscNetto, PlanMarza);
+
+CREATE INDEX IX_FPL_Data     ON dbo.FactProgramLojalnosciowy (DataID)     INCLUDE (PunktyNaliczone, PunktyWydane);
+CREATE INDEX IX_FPL_Stacja   ON dbo.FactProgramLojalnosciowy (StacjaID)   INCLUDE (PunktyNaliczone, PunktyWydane);
+CREATE INDEX IX_FPL_Klient   ON dbo.FactProgramLojalnosciowy (KlientID)   INCLUDE (PunktyNaliczone, PunktyWydane);
+CREATE INDEX IX_FPL_CzasDnia ON dbo.FactProgramLojalnosciowy (CzasDniaID) INCLUDE (PunktyNaliczone);
+CREATE INDEX IX_FPL_Platnosc ON dbo.FactProgramLojalnosciowy (PlatnoscID) INCLUDE (PunktyNaliczone);
+CREATE INDEX IX_FPL_Promocja ON dbo.FactProgramLojalnosciowy (PromocjaID) INCLUDE (PunktyNaliczone, PunktyWydane);
+
+CREATE INDEX IX_FAS_Data       ON dbo.FactAwarieSerwis (DataID)       INCLUDE (CzasPrzestojuMin, KosztNaprawyNetto);
+CREATE INDEX IX_FAS_Stacja     ON dbo.FactAwarieSerwis (StacjaID)     INCLUDE (LiczbaAwarii, CzasPrzestojuMin);
+CREATE INDEX IX_FAS_Urzadzenie ON dbo.FactAwarieSerwis (UrzadzenieID) INCLUDE (LiczbaAwarii, CzasPrzestojuMin);
+CREATE INDEX IX_FAS_Pogoda     ON dbo.FactAwarieSerwis (PogodaID)     INCLUDE (LiczbaAwarii);
+CREATE INDEX IX_FAS_CzasDnia   ON dbo.FactAwarieSerwis (CzasDniaID)   INCLUDE (LiczbaAwarii);
+CREATE INDEX IX_FAS_Pracownik  ON dbo.FactAwarieSerwis (PracownikID)  INCLUDE (LiczbaAwarii);
+
+CREATE INDEX IX_FKO_Data   ON dbo.FactKosztyOperacyjne (DataID)   INCLUDE (KwotaNetto, KwotaPlanNetto);
+CREATE INDEX IX_FKO_Stacja ON dbo.FactKosztyOperacyjne (StacjaID) INCLUDE (KwotaNetto, KwotaPlanNetto);
+CREATE INDEX IX_FKO_Kategoria ON dbo.FactKosztyOperacyjne (KategoriaKosztuID) INCLUDE (KwotaNetto, KwotaPlanNetto);
+
+CREATE INDEX IX_FSI_Data      ON dbo.FactStratyInwentaryzacja (DataID)      INCLUDE (WartoscStratyNetto, IloscUbytku);
+CREATE INDEX IX_FSI_Stacja    ON dbo.FactStratyInwentaryzacja (StacjaID)    INCLUDE (WartoscStratyNetto);
+CREATE INDEX IX_FSI_Produkt   ON dbo.FactStratyInwentaryzacja (ProduktID)   INCLUDE (WartoscStratyNetto, IloscUbytku);
+CREATE INDEX IX_FSI_Pracownik ON dbo.FactStratyInwentaryzacja (PracownikID) INCLUDE (WartoscStratyNetto);
+
+CREATE INDEX IX_FOR_Data      ON dbo.FactOpinieReklamacje (DataID)      INCLUDE (OcenaObslugi, WynikNPS);
+CREATE INDEX IX_FOR_Stacja    ON dbo.FactOpinieReklamacje (StacjaID)    INCLUDE (OcenaObslugi, OcenaCzystosci, WynikNPS);
+CREATE INDEX IX_FOR_Pogoda    ON dbo.FactOpinieReklamacje (PogodaID)    INCLUDE (OcenaObslugi, WynikNPS);
+CREATE INDEX IX_FOR_CzasDnia  ON dbo.FactOpinieReklamacje (CzasDniaID)  INCLUDE (OcenaObslugi);
+CREATE INDEX IX_FOR_Klient    ON dbo.FactOpinieReklamacje (KlientID)    INCLUDE (WynikNPS);
+CREATE INDEX IX_FOR_Pracownik ON dbo.FactOpinieReklamacje (PracownikID) INCLUDE (OcenaObslugi);
+GO
+
+PRINT 'Hurtownia HurtowniaPaliwa utworzona poprawnie (13 wymiarow, 12 tabel faktow).';
 GO

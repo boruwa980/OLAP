@@ -1,4 +1,12 @@
-﻿
+﻿UWAGA (stan pliku): to jest WYNIK OSTATNIEGO URUCHOMIENIA skryptu 06 na wersji
+kostki 6F+6D (19 zapytan, stare nazwy miar: m.in. "Stany Liczba Pomirow",
+"Sklep Srednia Wartosc Pozycji"). Plik NALEZY wygenerowac ponownie skryptem
+06_uruchom_zapytania_MDX.txt po uruchomieniu skryptow 01-04 (wersja 12F+12D,
+26 zapytan) - patrz instrukcja w Dokumentacja.txt pkt 11.
+Aktualny zestaw 26 zapytan znajduje sie w pliku skrypty/05_zapytania_MDX.txt.
+===============================================================================
+
+
 ===============================================================================
 ZAPYTANIE 1: 1. Sprzedaz paliw wg kwartalow 2025 (hierarchia Kalendarz - drilldown)
 ===============================================================================
