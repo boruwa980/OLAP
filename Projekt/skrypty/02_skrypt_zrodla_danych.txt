@@ -455,7 +455,7 @@ CREATE TABLE dbo.GenPojemnosc (
     StacjaID INT, ProduktID INT, PojemnoscLitrow DECIMAL(12,3), PRIMARY KEY (StacjaID, ProduktID)
 );
 CREATE TABLE dbo.GenPogodaSezon (
-    Sezon NVARCHAR(10) NOT NULL, Rn INT NOT NULL, PogodaID INT NOT NULL, PRIMARY KEY (Sezon, Rn)
+    Sezon NVARCHAR(10) NOT NULL, Rn INT NOT NULL, KodPogody NVARCHAR(10) NOT NULL, PRIMARY KEY (Sezon, Rn)
 );
 CREATE TABLE dbo.GenPogodaDzien (
     DataID INT NOT NULL, StacjaID INT NOT NULL, KodPogody NVARCHAR(10) NOT NULL, PRIMARY KEY (DataID, StacjaID)
@@ -897,8 +897,8 @@ JOIN dbo.Produkty p ON p.KodProduktu IN ('PL001','PL002','PL003','PL004','PL005'
 GO
 
 /* --- pogoda: profile sezonowe i przypisanie stacja-dzien --- */
-INSERT INTO dbo.GenPogodaSezon (Sezon, Rn, PogodaID)
-SELECT x.Sezon, ROW_NUMBER() OVER (PARTITION BY x.Sezon ORDER BY p.PogodaID), p.PogodaID
+INSERT INTO dbo.GenPogodaSezon (Sezon, Rn, KodPogody)
+SELECT x.Sezon, ROW_NUMBER() OVER (PARTITION BY x.Sezon ORDER BY p.KodPogody), p.KodPogody
 FROM (VALUES
     ('Zima','Sniezna'),('Zima','Mglista'),('Zima','Zachmurzona'),('Zima','Sloneczna'),
     ('Wiosna','Sloneczna'),('Wiosna','Zachmurzona'),('Wiosna','Deszczowa'),('Wiosna','Mglista'),
@@ -916,7 +916,7 @@ CROSS APPLY (SELECT Sezon = CASE WHEN k.Miesiac IN (12,1,2) THEN 'Zima' WHEN k.M
 CROSS APPLY (SELECT Liczba = COUNT(*) FROM dbo.GenPogodaSezon gs WHERE gs.Sezon = sz.Sezon) lc
 CROSS APPLY (SELECT Rn = 1 + (dbo.fnRnd(CONCAT_WS('|', k.DataID, s.StacjaID, 'POG')) % lc.Liczba)) rr
 JOIN dbo.GenPogodaSezon gs ON gs.Sezon = sz.Sezon AND gs.Rn = rr.Rn
-JOIN dbo.Pogody p ON p.PogodaID = gs.PogodaID
+JOIN dbo.Pogody p ON p.KodPogody = gs.KodPogody
 OPTION (MAXDOP 1);
 GO
 
@@ -961,12 +961,12 @@ SELECT
               * (0.85 + (dbo.fnRnd(CONCAT_WS('|', k.DataID, s.StacjaID, 'P')) % 30) / 100.0), 0) AS INT),
     CASE WHEN s.CzyMaSklep = 1 THEN
         CAST(ROUND(b.BazaSklep * m.Season * CASE WHEN k.CzyWeekend = 1 THEN 1.12 ELSE 1.0 END
-              * w.FaktorSklep
+              * fw.FaktorSklep
               * (0.85 + (dbo.fnRnd(CONCAT_WS('|', k.DataID, s.StacjaID, 'S')) % 30) / 100.0), 0) AS INT)
     END,
     CASE WHEN s.CzyMaMyjnie = 1 OR s.TypStacji <> 'Miejska' THEN
         CAST(ROUND(b.BazaUslug * m.Season * CASE WHEN k.CzyWeekend = 1 THEN 1.30 ELSE 1.0 END
-              * w.FaktorMyjnia
+              * fw.FaktorMyjnia
               * (0.80 + (dbo.fnRnd(CONCAT_WS('|', k.DataID, s.StacjaID, 'U')) % 40) / 100.0), 0) AS INT)
     END
 FROM dbo.KalendarzDni k
@@ -986,7 +986,7 @@ CROSS APPLY (SELECT Season =
             WHEN 7 THEN 1.15 WHEN 8 THEN 1.14 WHEN 9 THEN 1.00 WHEN 10 THEN 0.99 WHEN 11 THEN 0.95 ELSE 1.04 END
     ) m
 CROSS APPLY (SELECT FaktorMyjnia = CASE w.WplywNaMyjnie WHEN 'Pozytywny' THEN 1.25 WHEN 'Negatywny' THEN 0.70 ELSE 1.0 END,
-                    FaktorSklep = CASE w.WplywNaMyjnie WHEN 'Pozytywny' THEN 1.06 WHEN 'Negatywny' THEN 0.96 ELSE 1.0 END) w
+                    FaktorSklep = CASE w.WplywNaMyjnie WHEN 'Pozytywny' THEN 1.06 WHEN 'Negatywny' THEN 0.96 ELSE 1.0 END) fw
 OPTION (MAXDOP 1);
 GO
 

@@ -923,8 +923,8 @@ CREATE KPI CURRENTCUBE.[Marza Paliw KPI] AS
         WHEN [Measures].[Paliwa Marza %] > (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Paliwa Marza %]) THEN 1
         WHEN [Measures].[Paliwa Marza %] = (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Paliwa Marza %]) THEN 0
         ELSE -1 END,
-    DESCRIPTION = 'Marza paliw (cel 7,5%) - status i trend rok do roku',
-    DISPLAY_FOLDER = 'KPI';
+    DISPLAY_FOLDER = 'KPI',
+    CAPTION = 'Marza paliw (cel 7,5%) - status i trend rok do roku';
 
 CREATE KPI CURRENTCUBE.[Realizacja Planu Sprzedazy KPI] AS
     [Measures].[Realizacja Planu %],
@@ -940,8 +940,8 @@ CREATE KPI CURRENTCUBE.[Realizacja Planu Sprzedazy KPI] AS
         WHEN [Measures].[Realizacja Planu %] > (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Realizacja Planu %]) THEN 1
         WHEN [Measures].[Realizacja Planu %] = (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Realizacja Planu %]) THEN 0
         ELSE -1 END,
-    DESCRIPTION = 'Realizacja planu sprzedazy (cel 100%) - status i trend rok do roku',
-    DISPLAY_FOLDER = 'KPI';
+    DISPLAY_FOLDER = 'KPI',
+    CAPTION = 'Realizacja planu sprzedazy (cel 100%) - status i trend rok do roku';
 
 CREATE KPI CURRENTCUBE.[Zapelnienie Zbiornikow KPI] AS
     [Measures].[Stany Zapelnienie Sieci %],
@@ -957,8 +957,8 @@ CREATE KPI CURRENTCUBE.[Zapelnienie Zbiornikow KPI] AS
         WHEN [Measures].[Stany Zapelnienie Sieci %] > (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Stany Zapelnienie Sieci %]) THEN 1
         WHEN [Measures].[Stany Zapelnienie Sieci %] = (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Stany Zapelnienie Sieci %]) THEN 0
         ELSE -1 END,
-    DESCRIPTION = 'Zapelnienie zbiornikow (pasmo optymalne 40-85%, cel 65%)',
-    DISPLAY_FOLDER = 'KPI';
+    DISPLAY_FOLDER = 'KPI',
+    CAPTION = 'Zapelnienie zbiornikow (pasmo optymalne 40-85%, cel 65%)';
 
 /* cel rentownosci 3,2% - wartosc dobrana do wygenerowanych danych (stacje A/B/C
    roznia sie poziomem kosztow stalych, wiec statusy KPI sa zroznicowane) */
@@ -976,15 +976,15 @@ CREATE KPI CURRENTCUBE.[Rentownosc Operacyjna KPI] AS
         WHEN [Measures].[Rentownosc Operacyjna %] > (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Rentownosc Operacyjna %]) THEN 1
         WHEN [Measures].[Rentownosc Operacyjna %] = (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Rentownosc Operacyjna %]) THEN 0
         ELSE -1 END,
-    DESCRIPTION = 'Rentownosc operacyjna EBITDA / sprzedaz netto (cel 3,2%)',
-    DISPLAY_FOLDER = 'KPI';
+    DISPLAY_FOLDER = 'KPI',
+    CAPTION = 'Rentownosc operacyjna EBITDA / sprzedaz netto (cel 3,2%)';
 
 /* ======================= ZBIORY NAZWANE (3) ======================= */
 CREATE SET CURRENTCUBE.[Top 5 Stacji wg EBITDA] AS
     TOPCOUNT([Stacja].[Geograficzna].[Stacja].Members, 5, [Measures].[Zysk Operacyjny EBITDA]);
 
 CREATE SET CURRENTCUBE.[Ostatnie 30 Dni] AS
-    LASTPERIODS(30, TAIL(NONEMPTY([Data].[Kalendarz].[Data].Members, [Measures].[Paliwa Wartosc Netto]), 1));
+    LASTPERIODS(30, TAIL(NONEMPTY([Data].[Kalendarz].[Data].Members, [Measures].[Paliwa Wartosc Netto]), 1).Item(0));
 
 CREATE SET CURRENTCUBE.[Stacje Ponizej Planu Sprzedazy] AS
     FILTER([Stacja].[Geograficzna].[Stacja].Members,

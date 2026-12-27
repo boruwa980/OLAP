@@ -196,13 +196,13 @@ WHERE [Data].[Kalendarz].[Rok].&[2025];
 
 /* @@ 23. Realizacja planu i KPI (KPIValue, KPIGoal, KPIStatus, KPITrend) 2025 @@ */
 WITH
-MEMBER [Measures].[KPI Marza Paliw Wartosc] AS KPIValue('Marza Paliw KPI'), FORMAT_STRING = '0.00%',
-MEMBER [Measures].[KPI Marza Paliw Cel] AS KPIGoal('Marza Paliw KPI'), FORMAT_STRING = '0.00%',
-MEMBER [Measures].[KPI Marza Paliw Status] AS KPIStatus('Marza Paliw KPI'), FORMAT_STRING = '0',
-MEMBER [Measures].[KPI Marza Paliw Trend] AS KPITrend('Marza Paliw KPI'), FORMAT_STRING = '0',
-MEMBER [Measures].[KPI Rentownosc Wartosc] AS KPIValue('Rentownosc Operacyjna KPI'), FORMAT_STRING = '0.00%',
-MEMBER [Measures].[KPI Rentownosc Status] AS KPIStatus('Rentownosc Operacyjna KPI'), FORMAT_STRING = '0',
-MEMBER [Measures].[KPI Zapelnienie Wartosc] AS KPIValue('Zapelnienie Zbiornikow KPI'), FORMAT_STRING = '0.00%',
+MEMBER [Measures].[KPI Marza Paliw Wartosc] AS KPIValue('Marza Paliw KPI'), FORMAT_STRING = '0.00%'
+MEMBER [Measures].[KPI Marza Paliw Cel] AS KPIGoal('Marza Paliw KPI'), FORMAT_STRING = '0.00%'
+MEMBER [Measures].[KPI Marza Paliw Status] AS KPIStatus('Marza Paliw KPI'), FORMAT_STRING = '0'
+MEMBER [Measures].[KPI Marza Paliw Trend] AS KPITrend('Marza Paliw KPI'), FORMAT_STRING = '0'
+MEMBER [Measures].[KPI Rentownosc Wartosc] AS KPIValue('Rentownosc Operacyjna KPI'), FORMAT_STRING = '0.00%'
+MEMBER [Measures].[KPI Rentownosc Status] AS KPIStatus('Rentownosc Operacyjna KPI'), FORMAT_STRING = '0'
+MEMBER [Measures].[KPI Zapelnienie Wartosc] AS KPIValue('Zapelnienie Zbiornikow KPI'), FORMAT_STRING = '0.00%'
 MEMBER [Measures].[KPI Zapelnienie Status] AS KPIStatus('Zapelnienie Zbiornikow KPI'), FORMAT_STRING = '0'
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Budzet Plan Wartosc Netto], [Measures].[Realizacja Planu %],
