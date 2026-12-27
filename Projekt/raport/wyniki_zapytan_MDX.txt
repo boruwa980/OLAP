@@ -1,0 +1,389 @@
+﻿
+===============================================================================
+ZAPYTANIE 1: 1. Sprzedaz paliw wg kwartalow 2025 (hierarchia Kalendarz - drilldown)
+===============================================================================
+SELECT
+    { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Ilosc Litrow],
+      [Measures].[Paliwa Marza %], [Measures].[Paliwa Srednia Cena za Litr],
+      [Measures].[Paliwa Litry na Transakcje] } ON COLUMNS,
+    [Data].[Kalendarz].[Rok].&[2025].Children ON ROWS
+FROM [KostkaPaliwa];
+
+Rok   RokKwartal  [Measures].[Paliwa Wartosc Netto]  [Measures].[Paliwa Ilosc Litrow]  [Measures].[Paliwa Marza %]  [Measures].[Paliwa Srednia Cena za Litr]  [Measures].[Paliwa Litry na Transakcje]
+----  ----------  ---------------------------------  --------------------------------  ---------------------------  ----------------------------------------  ---------------------------------------
+2025  2025 Q1     15155465.71                        2569640                           0.0725                       5.9                                       40.41
+2025  2025 Q2     17860422.26                        2930999.4                         0.0724                       6.09                                      40.4
+2025  2025 Q3     19312309.02                        3147832.4                         0.0725                       6.14                                      40.4
+2025  2025 Q4     16818041.02                        2833330.7                         0.0726                       5.94                                      40.39
+
+Wierszy wyniku: 4
+
+===============================================================================
+ZAPYTANIE 2: 2. Marze paliw wg typu paliwa (miary kalkulowane)
+===============================================================================
+SELECT
+    { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Koszt Zakupu], [Measures].[Paliwa Marza],
+      [Measures].[Paliwa Marza %], [Measures].[Paliwa Marza na Litr] } ON COLUMNS,
+    [Produkt].[Typ paliwa].[TypPaliwa].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+TypPaliwa  [Measures].[Paliwa Wartosc Netto]  [Measures].[Paliwa Koszt Zakupu]  [Measures].[Paliwa Marza]  [Measures].[Paliwa Marza %]  [Measures].[Paliwa Marza na Litr]
+---------  ---------------------------------  --------------------------------  -------------------------  ---------------------------  ---------------------------------
+AdBlue     450648.87                          402122.3                          48526.57                   0.1077                       0.3439
+BRAK
+LPG        2397737.09                         2114069.8                         283667.29                  0.1183                       0.3747
+ON         33114740.33                        30844661.32                       2270079.01                 0.0686                       0.4326
+PB95       27543701.55                        25662138.69                       1881562.86                 0.0683                       0.4179
+PB98       5639410.17                         5112309.64                        527100.53                  0.0935                       0.6322
+
+Wierszy wyniku: 6
+
+===============================================================================
+ZAPYTANIE 3: 3. Sprzedaz paliw wg regionow - stacje autostradowe 2025 (hierarchia Geograficzna)
+===============================================================================
+SELECT
+    { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Ilosc Litrow],
+      [Measures].[Paliwa Liczba Transakcji], [Measures].[Paliwa Marza %] } ON COLUMNS,
+    NON EMPTY [Stacja].[Geograficzna].[Region].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE ([Data].[Kalendarz].[Rok].&[2025], [Stacja].[Typ stacji].[TypStacji].&[Autostradowa]);
+
+Region   [Measures].[Paliwa Wartosc Netto]  [Measures].[Paliwa Ilosc Litrow]  [Measures].[Paliwa Liczba Transakcji]  [Measures].[Paliwa Marza %]
+-------  ---------------------------------  --------------------------------  -------------------------------------  ---------------------------
+Centrum  5727728.37                         905447.4                          22437                                  0.0726
+Polnoc   5685702.21                         898401.2                          22282                                  0.0726
+Zachod   5724534.5                          904125.6                          22313                                  0.0729
+
+Wierszy wyniku: 3
+
+===============================================================================
+ZAPYTANIE 4: 4. TOP 10 stacji wg sprzedazy netto ogolem w 2025
+===============================================================================
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem],
+      [Measures].[Marza Ogolem %], [Measures].[Paliwa Ilosc Litrow] } ON COLUMNS,
+    TOPCOUNT([Stacja].[Geograficzna].[Stacja].Members, 10, [Measures].[Sprzedaz Netto Ogolem]) ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Region    Wojewodztwo          Miasto                Stacja                           [Measures].[Sprzedaz Netto Ogolem]  [Measures].[Marza Ogolem]  [Measures].[Marza Ogolem %]  [Measures].[Paliwa Ilosc Litrow]
+--------  -------------------  --------------------  -------------------------------  ----------------------------------  -------------------------  ---------------------------  --------------------------------
+Centrum   Lodzkie              Piotrkow Trybunalski  PetroNet Piotrkow Autostrada     6286117.45                          719900.48                  0.1145                       905447.4
+Zachod    Zachodniopomorskie   Szczecin              PetroNet Szczecin Autostradowa   6278272.22                          718301.09                  0.1144                       904125.6
+Polnoc    Pomorskie            Gdansk                PetroNet Gdansk Portowa          6231979.92                          710633.95                  0.114                        898401.2
+Poludnie  Malopolskie          Krakow                PetroNet Krakow Zakopianska      5114969.53                          616666.41                  0.1206                       764508.8
+Centrum   Lodzkie              Lodz                  PetroNet Lodz Narutowicza        4424648.18                          556230.69                  0.1257                       673136.5
+Centrum   Mazowieckie          Warszawa              PetroNet Warszawa Marszalkowska  4421729.76                          551013.81                  0.1246                       675007.9
+Poludnie  Slaskie              Katowice              PetroNet Katowice Chorzowska     4396312.87                          551830.88                  0.1255                       669919.9
+Zachod    Wielkopolskie        Poznan                PetroNet Poznan Dworcowa         4376113.07                          548665.36                  0.1254                       666272.9
+Zachod    Lubuskie             Gorzow Wielkopolski   PetroNet Gorzow Przemyslowa      3086013.34                          378204.48                  0.1226                       458570
+Polnoc    Warminsko-Mazurskie  Olsztyn               PetroNet Olsztyn Obwodowa        3042265.18                          371532.66                  0.1221                       453126.2
+
+Wierszy wyniku: 10
+
+===============================================================================
+ZAPYTANIE 5: 5. Struktura sprzedazy wg kategorii produktow (paliwa / sklep / uslugi) 2025
+===============================================================================
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem], [Measures].[Marza Ogolem %],
+      [Measures].[Udzial Paliw w Sprzedazy %] } ON COLUMNS,
+    NON EMPTY [Produkt].[Kategorie].[Kategoria].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Kategoria  [Measures].[Sprzedaz Netto Ogolem]  [Measures].[Marza Ogolem]  [Measures].[Marza Ogolem %]  [Measures].[Udzial Paliw w Sprzedazy %]
+---------  ----------------------------------  -------------------------  ---------------------------  ---------------------------------------
+Akcesoria  2721446.28                          1212198.28                 0.4454
+Napoje     781381.87                           393401.27                  0.5035
+Paliwa     69146238.01                         5010936.26                 0.0725                       1
+Przekaski  829897.5                            375876.9                   0.4529
+Tyton      706502.64                           86496.24                   0.1224
+Uslugi     2771665.03                          2285149.03                 0.8245
+
+Wierszy wyniku: 6
+
+===============================================================================
+ZAPYTANIE 6: 6. Dynamika sprzedazy rok do roku (time intelligence: PARALLELPERIOD)
+===============================================================================
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Dynamika Sprzedazy R/R %],
+      [Measures].[Paliwa Srednia Wartosc Transakcji], [Measures].[Paliwa Wskaznik Rabatow %] } ON COLUMNS,
+    [Data].[Kalendarz].[Rok].Members ON ROWS
+FROM [KostkaPaliwa];
+
+Rok   [Measures].[Sprzedaz Netto Ogolem]  [Measures].[Dynamika Sprzedazy R/R %]  [Measures].[Paliwa Srednia Wartosc Transakcji]  [Measures].[Paliwa Wskaznik Rabatow %]
+----  ----------------------------------  -------------------------------------  ----------------------------------------------  --------------------------------------
+2023  72590212.06                                                                228.11                                          0.0018
+2024  74670794.89                         0.0287                                 234.48                                          0.0018
+2025  76957131.33                         0.0306                                 243.3                                           0.0018
+
+Wierszy wyniku: 3
+
+===============================================================================
+ZAPYTANIE 7: 7. Sprzedaz paliw wg segmentu klienta 2025
+===============================================================================
+SELECT
+    { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Rabat],
+      [Measures].[Paliwa Srednia Cena za Litr], [Measures].[Paliwa Liczba Transakcji] } ON COLUMNS,
+    [Klient].[Segmentacja].[Segment].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Segment  [Measures].[Paliwa Wartosc Netto]  [Measures].[Paliwa Rabat]  [Measures].[Paliwa Srednia Cena za Litr]  [Measures].[Paliwa Liczba Transakcji]
+-------  ---------------------------------  -------------------------  ----------------------------------------  -------------------------------------
+B2B      6443523.07                         127832.22                  5.91                                      26935
+B2C      62702714.94                        0                          6.03                                      257271
+
+Wierszy wyniku: 2
+
+===============================================================================
+ZAPYTANIE 8: 8. Sprzedaz paliw wg poziomu lojalnosci klienta 2025
+===============================================================================
+SELECT
+    { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Rabat],
+      [Measures].[Paliwa Srednia Cena za Litr], [Measures].[Paliwa Ilosc Litrow] } ON COLUMNS,
+    NON EMPTY [Klient].[Segmentacja].[PoziomLojalnosci].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Segment  PoziomLojalnosci  [Measures].[Paliwa Wartosc Netto]  [Measures].[Paliwa Rabat]  [Measures].[Paliwa Srednia Cena za Litr]  [Measures].[Paliwa Ilosc Litrow]
+-------  ----------------  ---------------------------------  -------------------------  ----------------------------------------  --------------------------------
+B2B      Braz              3002761.43                         59528.45                   5.91                                      507969.7
+B2B      Srebro            2530504.11                         50063.59                   5.91                                      428390.1
+B2B      Zloto             910257.53                          18240.18                   5.9                                       154391.7
+B2C      Brak              46686393                           0                          6.03                                      7738295.4
+B2C      Braz              7742365.96                         0                          6.04                                      1281703.8
+B2C      Platynowy         532883.21                          0                          6.01                                      88680.5
+B2C      Srebro            5448624.95                         0                          6.03                                      902852.2
+B2C      Zloto             2292447.82                         0                          6.04                                      379519.1
+
+Wierszy wyniku: 8
+
+===============================================================================
+ZAPYTANIE 9: 9. Sprzedaz w sklepie wg podkategorii (hierarchia Kategorie) 2025
+===============================================================================
+SELECT
+    { [Measures].[Sklep Wartosc Netto], [Measures].[Sklep Marza],
+      [Measures].[Sklep Marza %], [Measures].[Sklep Srednia Wartosc Pozycji] } ON COLUMNS,
+    NON EMPTY [Produkt].[Kategorie].[Podkategoria].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Kategoria  Podkategoria      [Measures].[Sklep Wartosc Netto]  [Measures].[Sklep Marza]  [Measures].[Sklep Marza %]  [Measures].[Sklep Srednia Wartosc Pozycji]
+---------  ----------------  --------------------------------  ------------------------  --------------------------  ------------------------------------------
+Akcesoria  Elektronika       577362.69                         283197.09                 0.4905                      29.83
+Akcesoria  Motoryzacja       1665524.96                        722050.86                 0.4335                      17.4
+Akcesoria  Turystyka         478558.63                         206950.33                 0.4324                      24.84
+Napoje     Napoje gorace     218410.48                         153699.38                 0.7037                      5.74
+Napoje     Napoje zimne      562971.39                         239701.89                 0.4258                      4.89
+Przekaski  Gastronomia       351671.64                         169817.54                 0.4829                      9.18
+Przekaski  Piekarnia         80905.37                          40364.87                  0.4989                      4.19
+Przekaski  Slodycze          166849.15                         71715.1                   0.4298                      4.35
+Przekaski  Slone przekaski   230471.34                         93979.39                  0.4078                      6.05
+Tyton      Wyroby tytoniowe  706502.64                         86496.24                  0.1224                      18.46
+
+Wierszy wyniku: 10
+
+===============================================================================
+ZAPYTANIE 10: 10. Uslugi (myjnia / serwis) wg rodzaju uslugi 2025
+===============================================================================
+SELECT
+    { [Measures].[Uslugi Liczba Zlecen], [Measures].[Uslugi Wartosc Netto],
+      [Measures].[Uslugi Marza], [Measures].[Uslugi Sredni Czas Min] } ON COLUMNS,
+    NON EMPTY [Produkt].[Kategorie].[Produkt].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Kategoria].&[Uslugi]);
+
+Kategoria  Podkategoria  Produkt                               [Measures].[Uslugi Liczba Zlecen]  [Measures].[Uslugi Wartosc Netto]  [Measures].[Uslugi Marza]  [Measures].[Uslugi Sredni Czas Min]
+---------  ------------  ------------------------------------  ---------------------------------  ---------------------------------  -------------------------  -----------------------------------
+Uslugi     Myjnia        Myjnia automatyczna                   22924                              891376.47                          742370.47                  8
+Uslugi     Myjnia        Myjnia reczna - program standard      16301                              796498.52                          662830.32                  15
+Uslugi     Myjnia        Odkurzanie wnetrza                    12085                              180736.92                          166234.92                  5
+Uslugi     Serwis        Serwis klimatyzacji                   3505                               520804.56                          373594.56                  60
+Uslugi     Serwis        Sprawdzenie i uzupelnienie cisnienia  8281                               99068.42                           92443.62                   4
+Uslugi     Serwis        Wulkanizacja - wymiana opony          4734                               283180.14                          247675.14                  30
+
+Wierszy wyniku: 6
+
+===============================================================================
+ZAPYTANIE 11: 11. Stany zbiornikow - wskazniki wg typu paliwa (lipiec 2025)
+===============================================================================
+SELECT
+    { [Measures].[Stany Sredni Stan Litrow], [Measures].[Stany Pojemnosc Zbiornika],
+      [Measures].[Stany Zapelnienie %], [Measures].[Stany Temperatura Srednia] } ON COLUMNS,
+    [Produkt].[Typ paliwa].[TypPaliwa].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[RokMiesiac].&[202507];
+
+TypPaliwa  [Measures].[Stany Sredni Stan Litrow]  [Measures].[Stany Pojemnosc Zbiornika]  [Measures].[Stany Zapelnienie %]  [Measures].[Stany Temperatura Srednia]
+---------  -------------------------------------  --------------------------------------  --------------------------------  --------------------------------------
+AdBlue
+BRAK
+LPG        6473.06                                15000                                   0.4315                            19.04
+ON         20333.54                               50000                                   0.4067                            19.04
+PB95       13805.05                               30000                                   0.4602                            19.02
+PB98       5775.59                                12000                                   0.4813                            19.07
+
+Wierszy wyniku: 6
+
+===============================================================================
+ZAPYTANIE 12: 12. Ceny paliwa PB95 vs konkurencja wg regionow 2025
+===============================================================================
+SELECT
+    { [Measures].[Ceny Srednia Sprzedazy Netto], [Measures].[Ceny Srednia Konkurencji Netto],
+      [Measures].[Ceny Odchylenie od Konkurencji %], [Measures].[Ceny Marza Jednostkowa] } ON COLUMNS,
+    [Stacja].[Geograficzna].[Region].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Typ paliwa].[TypPaliwa].&[PB95]);
+
+Region    [Measures].[Ceny Srednia Sprzedazy Netto]  [Measures].[Ceny Srednia Konkurencji Netto]  [Measures].[Ceny Odchylenie od Konkurencji %]  [Measures].[Ceny Marza Jednostkowa]
+--------  -----------------------------------------  -------------------------------------------  ---------------------------------------------  -----------------------------------
+Centrum   6.08                                       6.08                                         0                                              0.4254
+Polnoc    6.11                                       6.1                                          0.0003                                         0.4276
+Poludnie  6.02                                       6.02                                         -0.0003                                        0.422
+Wschod    6.02                                       6.03                                         -0.0004                                        0.4203
+Zachod    6.1                                        6.11                                         -0.0004                                        0.4275
+
+Wierszy wyniku: 5
+
+===============================================================================
+ZAPYTANIE 13: 13. Dostawy wg typu dostawcy 2025 (hierarchia Typ dostawcy)
+===============================================================================
+SELECT
+    { [Measures].[Dostawy Liczba Dostaw], [Measures].[Dostawy Ilosc], [Measures].[Dostawy Wartosc Netto],
+      [Measures].[Dostawy Koszt Transportu], [Measures].[Dostawy Koszt Transportu na Litr] } ON COLUMNS,
+    NON EMPTY [Dostawca].[Typ dostawcy].[TypDostawcy].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+TypDostawcy       [Measures].[Dostawy Liczba Dostaw]  [Measures].[Dostawy Ilosc]  [Measures].[Dostawy Wartosc Netto]  [Measures].[Dostawy Koszt Transportu]  [Measures].[Dostawy Koszt Transportu na Litr]
+----------------  ----------------------------------  --------------------------  ----------------------------------  -------------------------------------  ---------------------------------------------
+Hurt spozywczy    1196                                66566                       823090.9                            320379                                 4.81
+Koncern paliwowy  14925                               11417017                    63888172.04                         10890888                               0.9539
+
+Wierszy wyniku: 2
+
+===============================================================================
+ZAPYTANIE 14: 13a. Dostawy paliw wg koncernu 2025
+===============================================================================
+SELECT
+    { [Measures].[Dostawy Ilosc], [Measures].[Dostawy Wartosc Netto],
+      [Measures].[Dostawy Koszt Transportu na Litr] } ON COLUMNS,
+    NON EMPTY [Dostawca].[Koncerny].[Koncern].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Kategoria].&[Paliwa]);
+
+Koncern       [Measures].[Dostawy Ilosc]  [Measures].[Dostawy Wartosc Netto]  [Measures].[Dostawy Koszt Transportu na Litr]
+------------  --------------------------  ----------------------------------  ---------------------------------------------
+BalticFuel    1343124                     8180716.14                          2.69
+PetroKoncern  4490553                     25603359.59                         0.5174
+SilesiaPetro  4723528                     27691854.37                         0.4968
+VistulaOil    754311                      2107721.29                          2.76
+
+Wierszy wyniku: 4
+
+===============================================================================
+ZAPYTANIE 15: 14. Sprzedaz wg dnia tygodnia (atrybut DzienTygodnia) 2025
+===============================================================================
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Litry na Transakcje],
+      [Measures].[Marza Ogolem %] } ON COLUMNS,
+    [Data].[DzienTygodnia].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+DzienTygodnia  [Measures].[Sprzedaz Netto Ogolem]  [Measures].[Paliwa Litry na Transakcje]  [Measures].[Marza Ogolem %]
+-------------  ----------------------------------  ---------------------------------------  ---------------------------
+               76957131.33                         40.4                                     0.1217
+czwartek       11312412.4                          40.49                                    0.1171
+niedziela      10139772.79                         40.39                                    0.1337
+piatek         11322012.71                         40.5                                     0.1171
+poniedzialek   11331742.06                         40.38                                    0.1173
+sobota         10105455.61                         40.4                                     0.1335
+sroda          11522668.42                         40.37                                    0.1177
+wtorek         11223067.34                         40.27                                    0.1179
+
+Wierszy wyniku: 8
+
+===============================================================================
+ZAPYTANIE 16: 15. TOP 5 produktow sklepu (napoje) wg marzy 2025
+===============================================================================
+SELECT
+    { [Measures].[Sklep Wartosc Netto], [Measures].[Sklep Marza],
+      [Measures].[Sklep Ilosc Sztuk] } ON COLUMNS,
+    TOPCOUNT([Produkt].[Kategorie].[Produkt].Members, 5, [Measures].[Sklep Marza]) ON ROWS
+FROM [KostkaPaliwa]
+WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Kategoria].&[Napoje]);
+
+Kategoria  Podkategoria   Produkt                   [Measures].[Sklep Wartosc Netto]  [Measures].[Sklep Marza]  [Measures].[Sklep Ilosc Sztuk]
+---------  -------------  ------------------------  --------------------------------  ------------------------  ------------------------------
+Napoje     Napoje gorace  Kawa z ekspresu           133023.56                         93033.26                  19043
+Napoje     Napoje zimne   Kawa mrozona 0,4l         190434.27                         90188.67                  19278
+Napoje     Napoje gorace  Herbata kubek             85386.92                          60666.12                  19016
+Napoje     Napoje zimne   Napoj energetyczny 250ml  123608.25                         49282.05                  19058
+Napoje     Napoje zimne   Cola 0,5l                 79707.5                           31206.5                   19020
+
+Wierszy wyniku: 5
+
+===============================================================================
+ZAPYTANIE 17: 16. Sprzedaz wg stanowiska pracownika 2025 (hierarchia Stanowiska)
+===============================================================================
+SELECT
+    { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Liczba Transakcji],
+      [Measures].[Paliwa Litry na Transakcje], [Measures].[Paliwa Marza %] } ON COLUMNS,
+    NON EMPTY [Pracownik].[Stanowiska].[Stanowisko].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Stanowisko        [Measures].[Paliwa Wartosc Netto]  [Measures].[Paliwa Liczba Transakcji]  [Measures].[Paliwa Litry na Transakcje]  [Measures].[Paliwa Marza %]
+----------------  ---------------------------------  -------------------------------------  ---------------------------------------  ---------------------------
+Kasjer            11549422.55                        47413                                  40.41                                    0.0723
+Kierownik stacji  11580111.19                        47470                                  40.48                                    0.0725
+Kierownik zmiany  11496006.76                        47282                                  40.38                                    0.0726
+Serwisant         11507962.22                        47451                                  40.33                                    0.0725
+Sprzedawca        23012735.29                        94590                                  40.4                                     0.0725
+
+Wierszy wyniku: 5
+
+===============================================================================
+ZAPYTANIE 18: 17. Ujecie polroczne 2024-2025 (hierarchia Polrocza)
+===============================================================================
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Wartosc Netto],
+      [Measures].[Sklep Wartosc Netto], [Measures].[Uslugi Wartosc Netto] } ON COLUMNS,
+    NON EMPTY [Data].[Polrocza].[RokKwartal].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE { [Data].[Kalendarz].[Rok].&[2024], [Data].[Kalendarz].[Rok].&[2025] };
+
+Polrocze  RokKwartal  [Measures].[Sprzedaz Netto Ogolem]  [Measures].[Paliwa Wartosc Netto]  [Measures].[Sklep Wartosc Netto]  [Measures].[Uslugi Wartosc Netto]
+--------  ----------  ----------------------------------  ---------------------------------  --------------------------------  ---------------------------------
+1         2024 Q1     16567138.5                          14796889.29                        1141456.29                        628792.92
+1         2024 Q2     19223250.85                         17241558.25                        1275694.72                        705997.88
+1         2025 Q1     16903671.94                         15155465.71                        1128344.67                        619861.56
+1         2025 Q2     19851222.21                         17860422.26                        1278672.4                         712127.55
+2         2024 Q3     20718295.32                         18587119.13                        1377357.68                        753818.51
+2         2024 Q4     18162110.22                         16227712.87                        1253072.71                        681324.64
+2         2025 Q3     21447338.02                         19312309.02                        1382085.44                        752943.56
+2         2025 Q4     18754899.16                         16818041.02                        1250125.78                        686732.36
+
+Wierszy wyniku: 8
+
+===============================================================================
+ZAPYTANIE 19: 18. Zestawienie kluczowych wskaznikow calej sieci wg lat
+===============================================================================
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem %],
+      [Measures].[Paliwa Ilosc Litrow], [Measures].[Paliwa Litry na Transakcje],
+      [Measures].[Sklep Srednia Wartosc Pozycji], [Measures].[Uslugi Srednia Wartosc Zlecenia],
+      [Measures].[Dynamika Sprzedazy R/R %] } ON COLUMNS,
+    [Data].[Kalendarz].[Rok].Members ON ROWS
+FROM [KostkaPaliwa];
+
+Rok   [Measures].[Sprzedaz Netto Ogolem]  [Measures].[Marza Ogolem %]  [Measures].[Paliwa Ilosc Litrow]  [Measures].[Paliwa Litry na Transakcje]  [Measures].[Sklep Srednia Wartosc Pozycji]  [Measures].[Uslugi Srednia Wartosc Zlecenia]  [Measures].[Dynamika Sprzedazy R/R %]
+----  ----------------------------------  ---------------------------  --------------------------------  ---------------------------------------  ------------------------------------------  --------------------------------------------  -------------------------------------
+2023  72590212.06                         0.1245                       11489657.8                        40.44                                    10.94                                       40.62
+2024  74670794.89                         0.1232                       11518789                          40.4                                     10.95                                       40.75                                         0.0287
+2025  76957131.33                         0.1217                       11481802.5                        40.4                                     10.96                                       40.86                                         0.0306
+
+Wierszy wyniku: 3

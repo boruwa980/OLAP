@@ -1,0 +1,22 @@
+/* ============================================================================
+   PROJEKT OLAP - SIEC STACJI PALIW
+   Plik: 09_backup.txt
+   Skrypt wykonania kopii zapasowych bazy zrodlowej i hurtowni
+   Instancja: localhost\SQL2025SETAB
+   Wynik: backup\ZrodloPaliwa.bak, backup\HurtowniaPaliwa.bak
+   ============================================================================ */
+
+BACKUP DATABASE ZrodloPaliwa
+    TO DISK = 'C:\Users\dominik\Desktop\OLAP\Projekt\backup\ZrodloPaliwa.bak'
+    WITH INIT, COMPRESSION, STATS = 50;
+GO
+
+BACKUP DATABASE HurtowniaPaliwa
+    TO DISK = 'C:\Users\dominik\Desktop\OLAP\Projekt\backup\HurtowniaPaliwa.bak'
+    WITH INIT, COMPRESSION, STATS = 50;
+GO
+
+/* przywrocenie kopii (w razie potrzeby):
+RESTORE DATABASE ZrodloPaliwa   FROM DISK = '...\backup\ZrodloPaliwa.bak'   WITH REPLACE;
+RESTORE DATABASE HurtowniaPaliwa FROM DISK = '...\backup\HurtowniaPaliwa.bak' WITH REPLACE;
+*/

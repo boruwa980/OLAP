@@ -1,0 +1,27 @@
+# ============================================================================
+# .gitignore - PROJEKT OLAP (siec stacji paliw "PetroNet")
+# Bazy danych i kopie zapasowe NIE trafiaja do repozytorium (sa duze, a odtwarza
+# sie je skryptami: 01 hurtownia, 02 zrodlo+generator, 03 ETL, 09 backup).
+# ============================================================================
+
+# --- backupy i pliki baz danych ---
+backup/
+*.bak
+*.mdf
+*.ldf
+*.ndf
+*.abf
+*.trn
+*.dmp
+
+# --- archiwa (ZIP z backupami itp.) ---
+*.zip
+*.7z
+*.rar
+
+# --- pliki tymczasowe ---
+*.log
+*.tmp
+~$*
+Thumbs.db
+desktop.ini

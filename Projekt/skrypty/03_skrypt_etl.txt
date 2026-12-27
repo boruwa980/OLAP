@@ -1,0 +1,512 @@
+SET QUOTED_IDENTIFIER ON;   -- wymagane dla tabel z kolumnami wyliczanymi PERSISTED
+GO
+/* ============================================================================
+   PROJEKT OLAP - SIEĆ STACJI PALIW
+   Plik: 03_skrypt_etl.txt
+   Skrypt ladowania danych (ETL) ze zrodla ZrodloPaliwa do hurtowni HurtowniaPaliwa
+   Procedury w schemacie etl + tabela logowania + orkiestrator etl.UruchomEtl
+   Instancja: localhost\SQL2025SETAB
+   ============================================================================ */
+
+USE HurtowniaPaliwa;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = 'etl')
+    EXEC ('CREATE SCHEMA etl');
+GO
+
+/* ---------- dziennik ladowania ---------- */
+IF OBJECT_ID('etl.EtlLog') IS NOT NULL DROP TABLE etl.EtlLog;
+CREATE TABLE etl.EtlLog (
+    LogID      INT IDENTITY(1,1) PRIMARY KEY,
+    Krok       NVARCHAR(60)  NOT NULL,
+    StartTime  DATETIME2(0)  NOT NULL,
+    EndTime    DATETIME2(0)  NULL,
+    Wiersze    INT           NULL,
+    Status     NVARCHAR(20)  NOT NULL,
+    Komunikat  NVARCHAR(400) NULL
+);
+GO
+
+/* indeksy na kluczach biznesowych faktow - potrzebne do ladowania przyrostowego */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FSP_NrTransakcji')
+    CREATE INDEX IX_FSP_NrTransakcji ON dbo.FactSprzedazPaliw (NrTransakcji);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FSS_NrTransakcji')
+    CREATE INDEX IX_FSS_NrTransakcji ON dbo.FactSprzedazSklepu (NrTransakcji);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FU_NrZlecenia')
+    CREATE INDEX IX_FU_NrZlecenia ON dbo.FactUslugi (NrZlecenia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FD_NrDostawy')
+    CREATE INDEX IX_FD_NrDostawy ON dbo.FactDostawy (NrDostawy);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FSZ_Klucz')
+    CREATE INDEX IX_FSZ_Klucz ON dbo.FactStanyZbiornikow (DataID, StacjaID, ProduktID);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FCD_Klucz')
+    CREATE INDEX IX_FCD_Klucz ON dbo.FactCenyDnia (DataID, StacjaID, ProduktID);
+GO
+
+/* ============================================================================
+   FUNKCJA POMOCNICZA: data Wielkanocy (algorytm Gaussa / Meeusa-Jonesa-Butchera)
+   ============================================================================ */
+IF OBJECT_ID('etl.fnWielkanoc') IS NOT NULL DROP FUNCTION etl.fnWielkanoc;
+GO
+CREATE FUNCTION etl.fnWielkanoc (@rok INT)
+RETURNS DATE
+AS
+BEGIN
+    /* zmienne deklarowane osobno - inicjalizator nie moze odwolywac sie do innych zmiennych z tego samego DECLARE */
+    DECLARE @a INT, @b INT, @c INT, @d INT, @e INT, @f INT, @g INT, @h INT, @i INT, @k INT, @l INT, @m INT,
+            @mies INT, @dzien INT;
+    SET @a = @rok % 19;
+    SET @b = @rok / 100;
+    SET @c = @rok % 100;
+    SET @d = @b / 4;
+    SET @e = @b % 4;
+    SET @f = (@b + 8) / 25;
+    SET @g = (@b - @f + 1) / 3;
+    SET @h = (19 * @a + @b - @d - @g + 15) % 30;
+    SET @i = @c / 4;
+    SET @k = @c % 4;
+    SET @l = (32 + 2 * @e + 2 * @i - @h - @k) % 7;
+    SET @m = (@a + 11 * @h + 22 * @l) / 451;
+    SET @mies = (@h + @l - 7 * @m + 114) / 31;
+    SET @dzien = ((@h + @l - 7 * @m + 114) % 31) + 1;
+    RETURN DATEFROMPARTS(@rok, @mies, @dzien);
+END
+GO
+
+/* ============================================================================
+   1. WYMIAR CZASU
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE etl.LoadDimData
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    /* zakres dat pochodzi z konfiguracji systemu zrodlowego */
+    DECLARE @Od DATE = (SELECT DataOd FROM ZrodloPaliwa.dbo.Konfiguracja);
+    DECLARE @Do DATE = (SELECT DataDo FROM ZrodloPaliwa.dbo.Konfiguracja);
+    DECLARE @LiczbaDni INT = DATEDIFF(DAY, @Od, @Do) + 1;
+
+    ;WITH Liczby AS (
+        SELECT TOP (@LiczbaDni) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS N
+        FROM sys.all_objects a CROSS JOIN sys.all_objects b
+    ), Dni AS (
+        SELECT DATEADD(DAY, N, @Od) AS Data FROM Liczby
+    )
+    MERGE dbo.DimData AS t
+    USING (
+        SELECT
+            CONVERT(INT, CONVERT(char(8), d.Data, 112))                       AS DataID,
+            d.Data                                                            AS Data,
+            CAST(DAY(d.Data) AS TINYINT)                                      AS Dzien,
+            CAST(MONTH(d.Data) AS TINYINT)                                    AS Miesiac,
+            CASE MONTH(d.Data)
+                WHEN 1 THEN N'styczen'   WHEN 2 THEN N'luty'      WHEN 3 THEN N'marzec'
+                WHEN 4 THEN N'kwiecien'  WHEN 5 THEN N'maj'       WHEN 6 THEN N'czerwiec'
+                WHEN 7 THEN N'lipiec'    WHEN 8 THEN N'sierpien'  WHEN 9 THEN N'wrzesien'
+                WHEN 10 THEN N'pazdziernik' WHEN 11 THEN N'listopad' ELSE N'grudzien' END AS NazwaMiesiaca,
+            CAST(DATEPART(QUARTER, d.Data) AS TINYINT)                        AS Kwartal,
+            CAST(CASE WHEN MONTH(d.Data) <= 6 THEN 1 ELSE 2 END AS TINYINT)   AS Polrocze,
+            CAST(YEAR(d.Data) AS SMALLINT)                                    AS Rok,
+            CAST(DATEPART(ISO_WEEK, d.Data) AS TINYINT)                       AS TydzienRoku,
+            CAST(DATEDIFF(DAY, '19000101', d.Data) % 7 + 1 AS TINYINT)        AS DzienTygodnia,  -- 1 = poniedzialek
+            CASE (DATEDIFF(DAY, '19000101', d.Data) % 7)
+                WHEN 0 THEN N'poniedzialek' WHEN 1 THEN N'wtorek' WHEN 2 THEN N'sroda'
+                WHEN 3 THEN N'czwartek'     WHEN 4 THEN N'piatek' WHEN 5 THEN N'sobota'
+                ELSE N'niedziela' END                                          AS NazwaDniaTygodnia,
+            CAST(CASE WHEN (DATEDIFF(DAY, '19000101', d.Data) % 7) IN (5,6) THEN 1 ELSE 0 END AS BIT) AS CzyWeekend,
+            CAST(CASE WHEN
+                    (MONTH(d.Data) = 1  AND DAY(d.Data) = 1)   -- Nowy Rok
+                 OR (MONTH(d.Data) = 1  AND DAY(d.Data) = 6)   -- Trzech Kroli
+                 OR (MONTH(d.Data) = 5  AND DAY(d.Data) = 1)   -- Swieto Pracy
+                 OR (MONTH(d.Data) = 5  AND DAY(d.Data) = 3)   -- Swieto Konstytucji 3 Maja
+                 OR (MONTH(d.Data) = 8  AND DAY(d.Data) = 15)  -- Wniebowziecie NMP
+                 OR (MONTH(d.Data) = 11 AND DAY(d.Data) = 1)   -- Wszystkich Swietych
+                 OR (MONTH(d.Data) = 11 AND DAY(d.Data) = 11)  -- Swieto Niepodleglosci
+                 OR (MONTH(d.Data) = 12 AND DAY(d.Data) = 25)  -- Boze Narodzenie
+                 OR (MONTH(d.Data) = 12 AND DAY(d.Data) = 26)  -- Drugi dzien Swiat
+                 OR d.Data = etl.fnWielkanoc(YEAR(d.Data))                              -- Wielkanoc
+                 OR d.Data = DATEADD(DAY, 1,  etl.fnWielkanoc(YEAR(d.Data)))            -- Poniedzialek Wielkanocny
+                 OR d.Data = DATEADD(DAY, 49, etl.fnWielkanoc(YEAR(d.Data)))            -- Zielone Swiatki
+                 OR d.Data = DATEADD(DAY, 60, etl.fnWielkanoc(YEAR(d.Data)))            -- Boze Cialo
+                THEN 1 ELSE 0 END AS BIT)                                         AS CzySwieto
+        FROM Dni d
+    ) AS s
+    ON t.DataID = s.DataID
+    WHEN MATCHED AND (t.NazwaMiesiaca <> s.NazwaMiesiaca OR t.NazwaDniaTygodnia <> s.NazwaDniaTygodnia
+                      OR t.CzySwieto <> s.CzySwieto) THEN
+        UPDATE SET t.NazwaMiesiaca = s.NazwaMiesiaca, t.NazwaDniaTygodnia = s.NazwaDniaTygodnia, t.CzySwieto = s.CzySwieto
+    WHEN NOT MATCHED THEN
+        INSERT (DataID, Data, Dzien, Miesiac, NazwaMiesiaca, Kwartal, Polrocze, Rok, TydzienRoku,
+                DzienTygodnia, NazwaDniaTygodnia, CzyWeekend, CzySwieto)
+        VALUES (s.DataID, s.Data, s.Dzien, s.Miesiac, s.NazwaMiesiaca, s.Kwartal, s.Polrocze, s.Rok, s.TydzienRoku,
+                s.DzienTygodnia, s.NazwaDniaTygodnia, s.CzyWeekend, s.CzySwieto);
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+/* ============================================================================
+   2. WYMIARY: STACJA, PRODUKT, DOSTAWCA, KLIENT, PRACOWNIK  (SCD typ 1)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE etl.LoadDimStacja
+AS
+BEGIN
+    SET NOCOUNT ON;
+    MERGE dbo.DimStacja AS t
+    USING (SELECT * FROM ZrodloPaliwa.dbo.Stacje) AS s
+        ON t.KodStacji = s.KodStacji
+    WHEN MATCHED AND (t.NazwaStacji <> s.NazwaStacji OR t.Region <> s.Region OR t.Wojewodztwo <> s.Wojewodztwo
+        OR t.Miasto <> s.Miasto OR t.KodPocztowy <> s.KodPocztowy OR t.Ulica <> s.Ulica OR t.TypStacji <> s.TypStacji
+        OR t.KlasaStacji <> s.KlasaStacji OR t.CzyMaMyjnie <> s.CzyMaMyjnie OR t.CzyMaSklep <> s.CzyMaSklep
+        OR t.CzyMaLadowarkeEV <> s.CzyMaLadowarkeEV OR t.LiczbaStanowisk <> s.LiczbaStanowisk
+        OR t.DataOtwarcia <> s.DataOtwarcia) THEN
+        UPDATE SET NazwaStacji = s.NazwaStacji, Region = s.Region, Wojewodztwo = s.Wojewodztwo, Miasto = s.Miasto,
+                   KodPocztowy = s.KodPocztowy, Ulica = s.Ulica, TypStacji = s.TypStacji, KlasaStacji = s.KlasaStacji,
+                   CzyMaMyjnie = s.CzyMaMyjnie, CzyMaSklep = s.CzyMaSklep, CzyMaLadowarkeEV = s.CzyMaLadowarkeEV,
+                   LiczbaStanowisk = s.LiczbaStanowisk, DataOtwarcia = s.DataOtwarcia
+    WHEN NOT MATCHED THEN
+        INSERT (KodStacji, NazwaStacji, Region, Wojewodztwo, Miasto, KodPocztowy, Ulica, TypStacji, KlasaStacji,
+                CzyMaMyjnie, CzyMaSklep, CzyMaLadowarkeEV, LiczbaStanowisk, DataOtwarcia)
+        VALUES (s.KodStacji, s.NazwaStacji, s.Region, s.Wojewodztwo, s.Miasto, s.KodPocztowy, s.Ulica, s.TypStacji,
+                s.KlasaStacji, s.CzyMaMyjnie, s.CzyMaSklep, s.CzyMaLadowarkeEV, s.LiczbaStanowisk, s.DataOtwarcia);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE etl.LoadDimProdukt
+AS
+BEGIN
+    SET NOCOUNT ON;
+    MERGE dbo.DimProdukt AS t
+    USING (SELECT * FROM ZrodloPaliwa.dbo.Produkty) AS s
+        ON t.KodProduktu = s.KodProduktu
+    WHEN MATCHED AND (t.NazwaProduktu <> s.NazwaProduktu OR t.Kategoria <> s.Kategoria OR t.Podkategoria <> s.Podkategoria
+        OR t.TypPaliwa <> s.TypPaliwa OR t.JednostkaMiary <> s.JednostkaMiary OR t.CzyPaliwo <> s.CzyPaliwo
+        OR t.Marka <> s.Marka OR t.StawkaVAT <> s.StawkaVAT OR t.KrajPochodzenia <> s.KrajPochodzenia) THEN
+        UPDATE SET NazwaProduktu = s.NazwaProduktu, Kategoria = s.Kategoria, Podkategoria = s.Podkategoria,
+                   TypPaliwa = s.TypPaliwa, JednostkaMiary = s.JednostkaMiary, CzyPaliwo = s.CzyPaliwo, Marka = s.Marka,
+                   StawkaVAT = s.StawkaVAT, KrajPochodzenia = s.KrajPochodzenia
+    WHEN NOT MATCHED THEN
+        INSERT (KodProduktu, NazwaProduktu, Kategoria, Podkategoria, TypPaliwa, JednostkaMiary, CzyPaliwo, Marka,
+                StawkaVAT, KrajPochodzenia)
+        VALUES (s.KodProduktu, s.NazwaProduktu, s.Kategoria, s.Podkategoria, s.TypPaliwa, s.JednostkaMiary, s.CzyPaliwo,
+                s.Marka, s.StawkaVAT, s.KrajPochodzenia);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE etl.LoadDimDostawca
+AS
+BEGIN
+    SET NOCOUNT ON;
+    MERGE dbo.DimDostawca AS t
+    USING (SELECT * FROM ZrodloPaliwa.dbo.Dostawcy) AS s
+        ON t.KodDostawcy = s.KodDostawcy
+    WHEN MATCHED AND (t.NazwaDostawcy <> s.NazwaDostawcy OR t.NIP <> s.NIP OR t.Kraj <> s.Kraj
+        OR t.Wojewodztwo <> s.Wojewodztwo OR t.Miasto <> s.Miasto OR t.TypDostawcy <> s.TypDostawcy
+        OR t.Koncern <> s.Koncern OR t.TerminPlatnosci <> s.TerminPlatnosci OR t.DataUmowy <> s.DataUmowy
+        OR t.CzyAktywny <> s.CzyAktywny) THEN
+        UPDATE SET NazwaDostawcy = s.NazwaDostawcy, NIP = s.NIP, Kraj = s.Kraj, Wojewodztwo = s.Wojewodztwo,
+                   Miasto = s.Miasto, TypDostawcy = s.TypDostawcy, Koncern = s.Koncern,
+                   TerminPlatnosci = s.TerminPlatnosci, DataUmowy = s.DataUmowy, CzyAktywny = s.CzyAktywny
+    WHEN NOT MATCHED THEN
+        INSERT (KodDostawcy, NazwaDostawcy, NIP, Kraj, Wojewodztwo, Miasto, TypDostawcy, Koncern, TerminPlatnosci,
+                DataUmowy, CzyAktywny)
+        VALUES (s.KodDostawcy, s.NazwaDostawcy, s.NIP, s.Kraj, s.Wojewodztwo, s.Miasto, s.TypDostawcy, s.Koncern,
+                s.TerminPlatnosci, s.DataUmowy, s.CzyAktywny);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE etl.LoadDimKlient
+AS
+BEGIN
+    SET NOCOUNT ON;
+    MERGE dbo.DimKlient AS t
+    USING (SELECT * FROM ZrodloPaliwa.dbo.Klienci) AS s
+        ON t.KodKlienta = s.KodKlienta
+    WHEN MATCHED AND (t.NazwaKlienta <> s.NazwaKlienta OR t.TypKlienta <> s.TypKlienta OR t.Segment <> s.Segment
+        OR t.PoziomLojalnosci <> s.PoziomLojalnosci OR ISNULL(t.KartaFlotowa, N'') <> ISNULL(s.KartaFlotowa, N'')
+        OR t.Wojewodztwo <> s.Wojewodztwo OR t.Miasto <> s.Miasto OR t.GrupaWiekowa <> s.GrupaWiekowa
+        OR t.Plec <> s.Plec OR t.DataRejestracji <> s.DataRejestracji) THEN
+        UPDATE SET NazwaKlienta = s.NazwaKlienta, TypKlienta = s.TypKlienta, Segment = s.Segment,
+                   PoziomLojalnosci = s.PoziomLojalnosci, KartaFlotowa = s.KartaFlotowa, Wojewodztwo = s.Wojewodztwo,
+                   Miasto = s.Miasto, GrupaWiekowa = s.GrupaWiekowa, Plec = s.Plec, DataRejestracji = s.DataRejestracji
+    WHEN NOT MATCHED THEN
+        INSERT (KodKlienta, NazwaKlienta, TypKlienta, Segment, PoziomLojalnosci, KartaFlotowa, Wojewodztwo, Miasto,
+                GrupaWiekowa, Plec, DataRejestracji)
+        VALUES (s.KodKlienta, s.NazwaKlienta, s.TypKlienta, s.Segment, s.PoziomLojalnosci, s.KartaFlotowa,
+                s.Wojewodztwo, s.Miasto, s.GrupaWiekowa, s.Plec, s.DataRejestracji);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE etl.LoadDimPracownik
+AS
+BEGIN
+    SET NOCOUNT ON;
+    /* wymiar spłaszczony: dane stacji (region, miasto, nazwa) dołączone jako atrybuty */
+    MERGE dbo.DimPracownik AS t
+    USING (
+        SELECT p.KodPracownika, p.Imie, p.Nazwisko, p.Stanowisko, p.Zmiana, s.Region, s.Miasto, s.NazwaStacji,
+               p.DataZatrudnienia,
+               CAST(DATEDIFF(YEAR, p.DataZatrudnienia, '2025-12-31') AS TINYINT) AS StazLata,
+               p.TypUmowy, p.Plec
+        FROM ZrodloPaliwa.dbo.Pracownicy p
+        JOIN ZrodloPaliwa.dbo.Stacje s ON s.StacjaID = p.StacjaID
+    ) AS s
+        ON t.KodPracownika = s.KodPracownika
+    WHEN MATCHED AND (t.Imie <> s.Imie OR t.Nazwisko <> s.Nazwisko OR t.Stanowisko <> s.Stanowisko
+        OR t.Zmiana <> s.Zmiana OR t.Region <> s.Region OR t.Miasto <> s.Miasto OR t.NazwaStacji <> s.NazwaStacji
+        OR t.DataZatrudnienia <> s.DataZatrudnienia OR t.StazLata <> s.StazLata OR t.TypUmowy <> s.TypUmowy
+        OR t.Plec <> s.Plec) THEN
+        UPDATE SET Imie = s.Imie, Nazwisko = s.Nazwisko, Stanowisko = s.Stanowisko, Zmiana = s.Zmiana,
+                   Region = s.Region, Miasto = s.Miasto, NazwaStacji = s.NazwaStacji,
+                   DataZatrudnienia = s.DataZatrudnienia, StazLata = s.StazLata, TypUmowy = s.TypUmowy, Plec = s.Plec
+    WHEN NOT MATCHED THEN
+        INSERT (KodPracownika, Imie, Nazwisko, Stanowisko, Zmiana, Region, Miasto, NazwaStacji, DataZatrudnienia,
+                StazLata, TypUmowy, Plec)
+        VALUES (s.KodPracownika, s.Imie, s.Nazwisko, s.Stanowisko, s.Zmiana, s.Region, s.Miasto, s.NazwaStacji,
+                s.DataZatrudnienia, s.StazLata, s.TypUmowy, s.Plec);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+/* ============================================================================
+   3. FAKT: SPRZEDAZ PALIW
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE etl.LoadFactSprzedazPaliw
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.FactSprzedazPaliw (NrTransakcji, DataID, StacjaID, ProduktID, KlientID, PracownikID,
+                                       IloscLitrow, CenaJednostkowa, WartoscNetto, WartoscBrutto, KosztZakupu, RabatKwotowy)
+    SELECT
+        sp.NrTransakcji,
+        d.DataID, ds.StacjaID, dp.ProduktID, dk.KlientID, dr.PracownikID,
+        sp.IloscLitrow,
+        sp.CenaJednostkowaNetto,
+        CAST(ROUND(sp.IloscLitrow * sp.CenaJednostkowaNetto, 2) - sp.RabatKwotowy AS DECIMAL(12,2)),
+        CAST(ROUND((ROUND(sp.IloscLitrow * sp.CenaJednostkowaNetto, 2) - sp.RabatKwotowy) * (1 + dp.StawkaVAT / 100.0), 2) AS DECIMAL(12,2)),
+        CAST(ROUND(sp.IloscLitrow * ISNULL(cn.CenaZakupuNetto, 0), 2) AS DECIMAL(12,2)),
+        sp.RabatKwotowy
+    FROM ZrodloPaliwa.dbo.SprzedazPaliw sp
+    JOIN ZrodloPaliwa.dbo.Stacje      zs  ON zs.StacjaID   = sp.StacjaID
+    JOIN ZrodloPaliwa.dbo.Produkty    zp  ON zp.ProduktID  = sp.ProduktID
+    JOIN ZrodloPaliwa.dbo.Klienci     zk  ON zk.KlientID   = sp.KlientID
+    JOIN ZrodloPaliwa.dbo.Pracownicy  zr  ON zr.PracownikID = sp.PracownikID
+    JOIN dbo.DimData                  d   ON d.DataID    = CONVERT(INT, CONVERT(char(8), sp.DataSprzedazy, 112))
+    JOIN dbo.DimStacja                ds  ON ds.KodStacji = zs.KodStacji
+    JOIN dbo.DimProdukt               dp  ON dp.KodProduktu = zp.KodProduktu
+    JOIN dbo.DimKlient                dk  ON dk.KodKlienta = zk.KodKlienta
+    JOIN dbo.DimPracownik             dr  ON dr.KodPracownika = zr.KodPracownika
+    LEFT JOIN ZrodloPaliwa.dbo.CennikDnia cn
+           ON cn.DataSprzedazy = sp.DataSprzedazy AND cn.StacjaID = sp.StacjaID AND cn.ProduktID = sp.ProduktID
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.FactSprzedazPaliw f WHERE f.NrTransakcji = sp.NrTransakcji);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+/* ============================================================================
+   4. FAKT: SPRZEDAZ W SKLEPIE
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE etl.LoadFactSprzedazSklepu
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.FactSprzedazSklepu (NrTransakcji, DataID, StacjaID, ProduktID, KlientID, PracownikID,
+                                        IloscSztuk, CenaJednostkowa, WartoscNetto, WartoscBrutto, KosztTowaru, RabatKwotowy)
+    SELECT
+        sk.NrParagonu,
+        d.DataID, ds.StacjaID, dp.ProduktID, dk.KlientID, dr.PracownikID,
+        sk.IloscSztuk,
+        sk.CenaJednostkowaNetto,
+        CAST(ROUND(sk.IloscSztuk * sk.CenaJednostkowaNetto, 2) - sk.RabatKwotowy AS DECIMAL(12,2)),
+        CAST(ROUND((ROUND(sk.IloscSztuk * sk.CenaJednostkowaNetto, 2) - sk.RabatKwotowy) * (1 + dp.StawkaVAT / 100.0), 2) AS DECIMAL(12,2)),
+        CAST(ROUND(sk.IloscSztuk * zp.KosztNetto, 2) AS DECIMAL(12,2)),
+        sk.RabatKwotowy
+    FROM ZrodloPaliwa.dbo.SprzedazSklepu sk
+    JOIN ZrodloPaliwa.dbo.Stacje      zs ON zs.StacjaID   = sk.StacjaID
+    JOIN ZrodloPaliwa.dbo.Produkty    zp ON zp.ProduktID  = sk.ProduktID
+    JOIN ZrodloPaliwa.dbo.Klienci     zk ON zk.KlientID   = sk.KlientID
+    JOIN ZrodloPaliwa.dbo.Pracownicy  zr ON zr.PracownikID = sk.PracownikID
+    JOIN dbo.DimData                  d  ON d.DataID    = CONVERT(INT, CONVERT(char(8), sk.DataSprzedazy, 112))
+    JOIN dbo.DimStacja                ds ON ds.KodStacji = zs.KodStacji
+    JOIN dbo.DimProdukt               dp ON dp.KodProduktu = zp.KodProduktu
+    JOIN dbo.DimKlient                dk ON dk.KodKlienta = zk.KodKlienta
+    JOIN dbo.DimPracownik             dr ON dr.KodPracownika = zr.KodPracownika
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.FactSprzedazSklepu f WHERE f.NrTransakcji = sk.NrParagonu);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+/* ============================================================================
+   5. FAKT: USLUGI
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE etl.LoadFactUslugi
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.FactUslugi (NrZlecenia, DataID, StacjaID, ProduktID, KlientID, PracownikID,
+                                LiczbaUslug, CzasTrwaniaMin, WartoscNetto, WartoscBrutto, KosztMaterialow, RabatKwotowy)
+    SELECT
+        u.NrZlecenia,
+        d.DataID, ds.StacjaID, dp.ProduktID, dk.KlientID, dr.PracownikID,
+        u.LiczbaUslug,
+        u.CzasTrwaniaMin,
+        CAST(ROUND(u.LiczbaUslug * u.CenaJednostkowaNetto, 2) - u.RabatKwotowy AS DECIMAL(10,2)),
+        CAST(ROUND((ROUND(u.LiczbaUslug * u.CenaJednostkowaNetto, 2) - u.RabatKwotowy) * (1 + dp.StawkaVAT / 100.0), 2) AS DECIMAL(10,2)),
+        CAST(ROUND(u.LiczbaUslug * zp.KosztNetto, 2) AS DECIMAL(10,2)),
+        u.RabatKwotowy
+    FROM ZrodloPaliwa.dbo.Uslugi u
+    JOIN ZrodloPaliwa.dbo.Stacje      zs ON zs.StacjaID   = u.StacjaID
+    JOIN ZrodloPaliwa.dbo.Produkty    zp ON zp.ProduktID  = u.ProduktID
+    JOIN ZrodloPaliwa.dbo.Klienci     zk ON zk.KlientID   = u.KlientID
+    JOIN ZrodloPaliwa.dbo.Pracownicy  zr ON zr.PracownikID = u.PracownikID
+    JOIN dbo.DimData                  d  ON d.DataID    = CONVERT(INT, CONVERT(char(8), u.DataUslugi, 112))
+    JOIN dbo.DimStacja                ds ON ds.KodStacji = zs.KodStacji
+    JOIN dbo.DimProdukt               dp ON dp.KodProduktu = zp.KodProduktu
+    JOIN dbo.DimKlient                dk ON dk.KodKlienta = zk.KodKlienta
+    JOIN dbo.DimPracownik             dr ON dr.KodPracownika = zr.KodPracownika
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.FactUslugi f WHERE f.NrZlecenia = u.NrZlecenia);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+/* ============================================================================
+   6. FAKT: DOSTAWY
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE etl.LoadFactDostawy
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.FactDostawy (NrDostawy, DataID, StacjaID, ProduktID, DostawcaID,
+                                 IloscDostarczona, CenaZakupuJedn, WartoscDostawyNetto, KosztTransportu, RabatDostawcy, LiczbaCystern)
+    SELECT
+        dd.NrDostawy,
+        d.DataID, ds.StacjaID, dp.ProduktID, dds.DostawcaID,
+        dd.IloscDostarczona,
+        dd.CenaZakupuJedn,
+        CAST(ROUND(dd.IloscDostarczona * dd.CenaZakupuJedn, 2) AS DECIMAL(12,2)),
+        dd.KosztTransportu,
+        dd.RabatDostawcy,
+        dd.LiczbaCystern
+    FROM ZrodloPaliwa.dbo.Dostawy dd
+    JOIN ZrodloPaliwa.dbo.Stacje     zs  ON zs.StacjaID   = dd.StacjaID
+    JOIN ZrodloPaliwa.dbo.Produkty   zp  ON zp.ProduktID  = dd.ProduktID
+    JOIN ZrodloPaliwa.dbo.Dostawcy   zd  ON zd.DostawcaID = dd.DostawcaID
+    JOIN dbo.DimData                 d   ON d.DataID    = CONVERT(INT, CONVERT(char(8), dd.DataDostawy, 112))
+    JOIN dbo.DimStacja               ds  ON ds.KodStacji = zs.KodStacji
+    JOIN dbo.DimProdukt              dp  ON dp.KodProduktu = zp.KodProduktu
+    JOIN dbo.DimDostawca             dds ON dds.KodDostawcy = zd.KodDostawcy
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.FactDostawy f WHERE f.NrDostawy = dd.NrDostawy);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+/* ============================================================================
+   7. FAKT: STANY ZBIORNIKOW (migawka dzienna)
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE etl.LoadFactStanyZbiornikow
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.FactStanyZbiornikow (DataID, StacjaID, ProduktID, StanLitrow, PojemnoscZbiornika,
+                                         IloscSprzedanaDnia, IloscDostarczonaDnia, TemperaturaZbiornika, LiczbaDostawDnia)
+    SELECT
+        d.DataID, ds.StacjaID, dp.ProduktID,
+        sz.StanLitrow, sz.PojemnoscZbiornika, sz.IloscSprzedanaDnia, sz.IloscDostarczonaDnia,
+        sz.TemperaturaZbiornika, sz.LiczbaDostawDnia
+    FROM ZrodloPaliwa.dbo.StanyZbiornikow sz
+    JOIN ZrodloPaliwa.dbo.Stacje    zs ON zs.StacjaID  = sz.StacjaID
+    JOIN ZrodloPaliwa.dbo.Produkty  zp ON zp.ProduktID = sz.ProduktID
+    JOIN dbo.DimData                d  ON d.DataID  = CONVERT(INT, CONVERT(char(8), sz.DataPomiaru, 112))
+    JOIN dbo.DimStacja              ds ON ds.KodStacji = zs.KodStacji
+    JOIN dbo.DimProdukt             dp ON dp.KodProduktu = zp.KodProduktu
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.FactStanyZbiornikow f
+                      WHERE f.DataID = d.DataID AND f.StacjaID = ds.StacjaID AND f.ProduktID = dp.ProduktID);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+/* ============================================================================
+   8. FAKT: CENY DNIA
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE etl.LoadFactCenyDnia
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.FactCenyDnia (DataID, StacjaID, ProduktID, CenaSprzedazyNetto, CenaSprzedazyBrutto,
+                                  CenaZakupuNetto, CenaKonkurencjiNetto, LiczbaZmianCeny)
+    SELECT
+        d.DataID, ds.StacjaID, dp.ProduktID,
+        cn.CenaSprzedazyNetto,
+        CAST(ROUND(cn.CenaSprzedazyNetto * (1 + dp.StawkaVAT / 100.0), 3) AS DECIMAL(8,3)),
+        cn.CenaZakupuNetto,
+        cn.CenaKonkurencjiNetto,
+        cn.LiczbaZmianCeny
+    FROM ZrodloPaliwa.dbo.CennikDnia cn
+    JOIN ZrodloPaliwa.dbo.Stacje   zs ON zs.StacjaID  = cn.StacjaID
+    JOIN ZrodloPaliwa.dbo.Produkty zp ON zp.ProduktID = cn.ProduktID
+    JOIN dbo.DimData               d  ON d.DataID  = CONVERT(INT, CONVERT(char(8), cn.DataSprzedazy, 112))
+    JOIN dbo.DimStacja             ds ON ds.KodStacji = zs.KodStacji
+    JOIN dbo.DimProdukt            dp ON dp.KodProduktu = zp.KodProduktu
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.FactCenyDnia f
+                      WHERE f.DataID = d.DataID AND f.StacjaID = ds.StacjaID AND f.ProduktID = dp.ProduktID);
+    RETURN @@ROWCOUNT;
+END
+GO
+
+/* ============================================================================
+   9. ORKIESTRATOR ETL
+   ============================================================================ */
+CREATE OR ALTER PROCEDURE etl.UruchomEtl
+    @TylkoWymiary BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Start DATETIME2(0) = SYSDATETIME();
+    DECLARE @Krok NVARCHAR(60), @Wiersze INT, @Msg NVARCHAR(400);
+
+    DECLARE @Kroki TABLE (Id INT IDENTITY(1,1), ProcName NVARCHAR(60), Etap NVARCHAR(10));
+    INSERT INTO @Kroki (ProcName, Etap) VALUES
+        (N'etl.LoadDimData',        N'WYMIAR'),
+        (N'etl.LoadDimStacja',      N'WYMIAR'),
+        (N'etl.LoadDimProdukt',     N'WYMIAR'),
+        (N'etl.LoadDimDostawca',    N'WYMIAR'),
+        (N'etl.LoadDimKlient',      N'WYMIAR'),
+        (N'etl.LoadDimPracownik',   N'WYMIAR'),
+        (N'etl.LoadFactSprzedazPaliw',   N'FAKT'),
+        (N'etl.LoadFactSprzedazSklepu',  N'FAKT'),
+        (N'etl.LoadFactUslugi',          N'FAKT'),
+        (N'etl.LoadFactDostawy',         N'FAKT'),
+        (N'etl.LoadFactStanyZbiornikow', N'FAKT'),
+        (N'etl.LoadFactCenyDnia',        N'FAKT');
+
+    DECLARE @i INT = 1, @n INT = (SELECT COUNT(*) FROM @Kroki), @Proc NVARCHAR(60), @Etap NVARCHAR(10), @Sql NVARCHAR(200);
+    WHILE @i <= @n
+    BEGIN
+        SELECT @Proc = ProcName, @Etap = Etap FROM @Kroki WHERE Id = @i;
+        IF NOT (@TylkoWymiary = 1 AND @Etap = N'FAKT')
+        BEGIN
+            SET @Start = SYSDATETIME();
+            BEGIN TRY
+                SET @Krok = @Proc;
+                /* dynamiczne wywolanie procedury z tabeli krokow */
+                SET @Sql = N'EXEC @w = ' + @Proc;
+                EXEC sp_executesql @Sql, N'@w INT OUTPUT', @w = @Wiersze OUTPUT;
+                INSERT INTO etl.EtlLog (Krok, StartTime, EndTime, Wiersze, Status, Komunikat)
+                VALUES (@Proc, @Start, SYSDATETIME(), @Wiersze, N'OK', NULL);
+                RAISERROR('  [%s] OK -> %d wierszy', 0, 1, @Proc, @Wiersze) WITH NOWAIT;
+            END TRY
+            BEGIN CATCH
+                SET @Msg = ERROR_MESSAGE();
+                INSERT INTO etl.EtlLog (Krok, StartTime, EndTime, Wiersze, Status, Komunikat)
+                VALUES (@Proc, @Start, SYSDATETIME(), NULL, N'BLAD', @Msg);
+                THROW;
+            END CATCH
+        END
+        SET @i += 1;
+    END
+END
+GO

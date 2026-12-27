@@ -1,0 +1,95 @@
+Wymagania do projektu na ocenę:
+
+Projekt może być realizowany w zespołach minimum 1 osobowych maksimum 9 osobowych. Na większe zespoły należy uzyskać wcześniej zgodę.
+
+DOKUMENTACJA PROJEKTU w formacie TXT, docx lub pdf NIE PAKOWAĆ!!! Za użycie zip kara -1p za użycia RAR kara -2p, za 7z kara -3p, inne nie będą sprawdzane.
+(za spakowanie zipem dużej liczby plików kodu, backupów baz itp, w ilości powyżej 10, lub o łącznym rozmiarze ponad 10MB,  nie będzie punktów ujemnych, 
+o ile plik dokumentacji został przesłany w formie niespakowanej).
+
+Opis: 
+żródeł danych, ładowania do hurtowni, potrzeb analitycznych, wybranych rozwiązań max 1 strona A4 Times New Roman 12.
+Może być mniej, ale każda linijka tekstu powyżej może obniżyć ocenę.
+
+Bkp bazy danych, hurtowni. (ładowanie danych to inny przedmiot, ale ciekawe rozwiązania mogą zostać nagrodzone uznaniowo).
+
+Słownik danych:
+Opis kolumn faktów i wymiarów np.
+Faktury.Quantity - liczba sztuk towaru na pozycji faktury.
+
+Baza OLAP
+opis źródeł danych, widoków danych.
+Opis kostki, wymiarów, atrybutów wymiarów, hierarchii,
+grup miar, miar, powiązań grup miar i wymiarów.
+Role, zestaw uprawnień.
+Przykładowe zapytania MDX. 
+
+Projekt będzie musiał zostać obroniony przez zespół.
+Projekt, zebrane punkty i obrona wpływają na ocenę końcową.
+
+Projekt musi zawierać:
+- dokumentację projektu w formacie TXT, docx lub pdf NIE PAKOWAĆ!!! Za użycie zip kara -1p za użycia RAR kara -2p, za 7z kara -3p, inne nie będą sprawdzane.
+Dokumentacja powinna zawierać kolejeno:
+	- wyliczenie oczekiwanej liczby punktów
+	- listę osób w projekcie z planowanym przydziałem punktów
+	- wybrany algorytm oceniania
+	- opis pochodzenia danych (min 1 zdanie max 1 strona)
+	- opis hurtowni 
+		- nazwy faktów
+		- nazwy atrybutów wymiarów
+		- klucze łączące
+		- w przypadku układu płatka śniegu uzasadnienie
+	- opis ładowania danych do hurtowni
+	- opis wybranego rozwiązania analitycznego (PPivot lub SSAStab lub SSASMDX lub...)
+		- grupa miar, miary, miary kalkulowane MDX
+		- wymiary, atrybuty, hierarchie
+		- powiazania grup miar i wymiarów
+		  
+- skrypt utworzenia hurtowni danych w formacie TXT (otwieram bezpośrednio w mailu)
+	- minimum 1 tabela faktów zawierająca min 3 fakty,
+	- minimum 3 tabele wymiarów zawierajace minimum 9 atrybutów i hierarchię
+- skrypt tworzące bazę usług analitycznych w formacie txt lub plik excela z PowerPivot
+	- minimum 1 grupa miar/tabela faktów i 3 wymiary
+- plik Excela albo PowerBI (lub inny) z raportem w formie tabeli przestawnej lub wykresów
+- inne skrypty w formacie txt
+- spakowane w/w pliki w formacie oryginalnym w archiwum ZIP
+
+
+Punktacja ocenianie:
+
+Dokumentacja
+	zgodność z wymaganiami (w tym format TXT) - 1pkt
+
+Hurtownia danych zbudowana prawidłowo:
+	3 fakty + 3 wymiar (min 9 atrybutów) + 1 hierarchia = 1pkt
+	każde dodatkowe 3 fakty = +1pkt
+	każde dodatkowe 3 wymiary (min. 9 atrybutów i min. 1 hierarchia) = +1pkt
+
+System analityczny zbudowany prawidłowo (działającey z hurtownią)
+	- Power Pivot Excel = 1pkt
+	ALBO
+	- SSAS Tab = 2pkt
+	ALBO
+	- SSAS MDX - 2*punkty za hurtownie
+		miara kalkulowana MDX +1p
+	- inna techologia analityczna 3pkt + punkty uznaniowe
+	- UWAGA użycie więcej niż jednej technologii analitycznej oznacza KOLEJNY PROJEKT
+
+Punkty uznaniowe za ciekawą tematykę lub technologię
+
+Za terminowość:
+
+Termin ostateczny 8 zjazd 
+wcześniej niż 5 dni przed terminem egzaminu +1pkt
+3 - 5 dni przed terminem egzaminu 0pkt
+Później niż 3 dni przed terminem egzaminu punkty ujemne
+2 dni przed termienem egzaminu -1pkt
+1 dzień przed terminem egzaminu -2pkt
+w dniu egzaminu maksymalna możliwa ocena dst.
+
+
+UWAGA wybrana skala ocen obowiązuje cały zespół w danym projekcie:
+Skala A 3pkt = dst, 4pkt = db, 5pkt = BDB
+Skala B 1pkt = dst, 2-3pkt dst+, 4-5pkt = db, 6-7pkt db+, 9pkt = BDB
+Skala C (dla osób zgłaszających udział w więcej niż jednym projekcie): 3pkt = dst, 5pkt = db, 9pkt = BDB
+
+

@@ -1,0 +1,266 @@
+# ============================================================================
+# PROJEKT OLAP - SIEC STACJI PALIW
+# Plik: 07_skrypt_raportu_Excel.txt   (PowerShell + Excel COM)
+# Generuje raport Excel: tabele przestawne (PivotTable) podlaczone do kostki
+# SSAS [KostkaPaliwa] + wykresy. Wynik: raport\Raport_OLAP_KostkaPaliwa.xlsx
+# Uruchomienie (kopia z rozszerzeniem .ps1):
+#   powershell -ExecutionPolicy Bypass -File 07_skrypt_raportu_Excel.ps1
+# ============================================================================
+
+$ErrorActionPreference = 'Stop'
+$katalog = Split-Path -Parent $MyInvocation.MyCommand.Path
+$plikWynik = Join-Path (Split-Path -Parent $katalog) 'raport\Raport_OLAP_KostkaPaliwa.xlsx'
+if (Test-Path $plikWynik) { Remove-Item $plikWynik -Force }
+
+$xl = New-Object -ComObject Excel.Application
+$xl.Visible = $false
+$xl.DisplayAlerts = $false
+$xl.ScreenUpdating = $false
+
+try {
+    $wb = $xl.Workbooks.Add()
+    while ($wb.Worksheets.Count -gt 1) { $wb.Worksheets.Item($wb.Worksheets.Count).Delete() }
+
+    # --- polaczenie z kostka SSAS ---
+    $cs = 'OLEDB;Provider=MSOLAP.8;Integrated Security=SSPI;Persist Security Info=True;Initial Catalog=KostkaPaliwa;Data Source=DESKTOP-VJ1NI3A\SQL2025SETAB'
+    [void]$wb.Connections.Add2('KostkaPaliwa', 'Kostka SSAS KostkaPaliwa', $cs, 'KostkaPaliwa', 1, $false, $false)
+    $conn = $wb.Connections.Item($wb.Connections.Count)
+
+    # --- funkcje pomocnicze ---
+    function Pole($pt, [string]$nazwa) {
+        for ($i = 1; $i -le $pt.CubeFields.Count; $i++) {
+            $cf = $pt.CubeFields.Item($i)
+            if ($cf.Name -eq $nazwa) { return $cf }
+        }
+        throw ('Nie znaleziono pola kostki: ' + $nazwa)
+    }
+
+    function Dodaj-Pivot {
+        param($ws, [string]$nazwa, [string]$adres, [string[]]$wiersze, [object[]]$dane, [object[]]$filtry = @())
+        # kazda tabela przestawna dostaje wlasny PivotCache (Excel COM nie pozwala go wspoldzielic)
+        $cache = $wb.PivotCaches().Create(2, $conn)
+        $pt = $cache.CreatePivotTable($ws.Range($adres), $nazwa)
+        $poz = 1
+        foreach ($w in $wiersze) {
+            $cf = Pole $pt $w
+            $cf.Orientation = 1   # xlRowField
+            $cf.Position = $poz
+            $poz++
+        }
+        $polaFiltrow = @()
+        foreach ($f in $filtry) {
+            $cf = Pole $pt $f.N
+            $cf.Orientation = 3   # xlPageField
+            $cf.Position = 1
+            $polaFiltrow += ,@{ Pole = $cf; Def = $f }
+        }
+        foreach ($d in $dane) {
+            $cf = Pole $pt $d.N
+            $cf.Orientation = 4   # xlDataField
+        }
+        [void]$pt.RefreshTable()
+        # dla tabel OLAP wybor strony ustawia sie przez CubeField.CurrentPageName (unikalna nazwa czlonka)
+        foreach ($pf in $polaFiltrow) {
+            if ($pf.Def.M) {
+                try { $pf.Pole.CurrentPageName = $pf.Def.M } catch { Write-Host ('   uwaga (filtr ' + $pf.Def.N + '): ' + $_.Exception.Message) }
+            }
+        }
+        [void]$pt.RefreshTable()
+        foreach ($d in $dane) {
+            if ($d.F) {
+                try { $pt.PivotFields($d.N).NumberFormat = $d.F } catch { }
+            }
+        }
+        return $pt
+    }
+
+    function Dodaj-Wykres {
+        param($ws, $pt, [int]$typ, [string]$tytul, [int]$lewo = 430, [int]$gora = 30, [int]$szer = 480, [int]$wys = 300)
+        try {
+            # zakres danych wykresu wyznaczany ze wspolrzednych TableRange2 (Address nie jest wywolywalne z PS)
+            $r = $pt.TableRange2
+            $zakres = $ws.Range($ws.Cells.Item($r.Row, $r.Column), $ws.Cells.Item($r.Row + $r.Rows.Count - 1, $r.Column + $r.Columns.Count - 1))
+            $co = $ws.ChartObjects().Add($lewo, $gora, $szer, $wys)
+            $co.Chart.SetSourceData($zakres)
+            $co.Chart.ChartType = $typ
+            if ($tytul) { $co.Chart.HasTitle = $true; $co.Chart.ChartTitle.Text = $tytul }
+            return $co
+        } catch {
+            Write-Host ('   uwaga (wykres): ' + $_.Exception.Message)
+            return $null
+        }
+    }
+
+    $xlRowField = 1; $xlPageField = 3; $xlDataField = 4
+    $xlColumnClustered = 51; $xlBarClustered = 57; $xlPie = 5; $xlLine = 4
+
+    # ========================================================================
+    # ARKUSZ 0: OPIS
+    # ========================================================================
+    $ws = $wb.Worksheets.Item(1)
+    $ws.Name = 'Opis'
+    $ws.Range('B2').Value2 = 'RAPORT OLAP - SIEC STACJI PALIW "PetroNet"'
+    $ws.Range('B2').Font.Size = 18; $ws.Range('B2').Font.Bold = $true
+    $opis = @(
+        'Zrodlo danych   : hurtownia HurtowniaPaliwa (SQL Server) - 6 wymiarow, 6 tabel faktow, dane 2023-2025',
+        'Baza OLAP       : SSAS Multidimensional - baza KostkaPaliwa (zapytania MDX)',
+        'Instancja SSAS  : DESKTOP-VJ1NI3A\SQL2025SETAB',
+        'Wymiary kostki  : Data, Stacja, Produkt, Dostawca, Klient, Pracownik',
+        'Grupy miar      : Sprzedaz Paliw, Sprzedaz Sklep, Uslugi, Dostawy, Stany Zbiornikow, Ceny Dnia',
+        'Miary kalkulowane MDX: m.in. Paliwa Marza %, Paliwa Srednia Cena za Litr, Marza Ogolem %,',
+        '                        Dynamika Sprzedazy R/R %, Stany Zapelnienie %, Udzial Paliw w Sprzedazy %',
+        '',
+        'Zawartosc raportu (tabele przestawne podlaczone bezposrednio do kostki):',
+        '  1_Sprzedaz_lata  - sprzedaz i marza wg lat i kwartalow',
+        '  2_Marze_paliw    - marze i ceny wg typu paliwa',
+        '  3_Regiony        - sprzedaz wg regionow (2025)',
+        '  4_Stacje         - sprzedaz wg stacji (2025)',
+        '  5_Kategorie      - struktura sprzedazy wg kategorii i podkategorii (2025)',
+        '  6_Ceny_PB95      - ceny PB95 vs konkurencja wg regionow (2025)',
+        '',
+        'Aby odswiezyc dane: kliknij w tabele przestawna -> Odswiez (Refresh).'
+    )
+    $r = 4
+    foreach ($l in $opis) { $ws.Range('B' + $r).Value2 = $l; $r++ }
+    $ws.Columns.Item('B').ColumnWidth = 110
+    $ws.Range('B2').Font.Name = 'Calibri'
+
+    # ========================================================================
+    # ARKUSZ 1: SPRZEDAZ WG LAT I KWARTALOW
+    # ========================================================================
+    $ws = $wb.Worksheets.Add([System.Reflection.Missing]::Value, $wb.Worksheets.Item($wb.Worksheets.Count))
+    $ws.Name = '1_Sprzedaz_lata'
+    $ws.Range('A1').Value2 = 'Sprzedaz i marza wg lat i kwartalow'
+    $ws.Range('A1').Font.Bold = $true; $ws.Range('A1').Font.Size = 14
+    $pt1 = Dodaj-Pivot $ws 'PT_SprzedazLata' 'A3' `
+        @('[Data].[Rok]', '[Data].[RokKwartal]') `
+        @(
+            @{ N = '[Measures].[Sprzedaz Netto Ogolem]'; F = '#,##0' },
+            @{ N = '[Measures].[Marza Ogolem]';          F = '#,##0' },
+            @{ N = '[Measures].[Marza Ogolem %]';        F = '0.00%' },
+            @{ N = '[Measures].[Paliwa Ilosc Litrow]';   F = '#,##0' },
+            @{ N = '[Measures].[Dynamika Sprzedazy R/R %]'; F = '0.00%' }
+        )
+    $ws.Columns.Item('A:B').EntireColumn.AutoFit() | Out-Null
+    [void](Dodaj-Wykres $ws $pt1 $xlColumnClustered 'Sprzedaz netto wg kwartalow' 430 30 520 320)
+
+    # ========================================================================
+    # ARKUSZ 2: MARZE PALIW
+    # ========================================================================
+    $ws = $wb.Worksheets.Add([System.Reflection.Missing]::Value, $wb.Worksheets.Item($wb.Worksheets.Count))
+    $ws.Name = '2_Marze_paliw'
+    $ws.Range('A1').Value2 = 'Marze i ceny paliw wg typu paliwa'
+    $ws.Range('A1').Font.Bold = $true; $ws.Range('A1').Font.Size = 14
+    $pt2 = Dodaj-Pivot $ws 'PT_MarzePaliw' 'A6' `
+        @('[Produkt].[TypPaliwa]') `
+        @(
+            @{ N = '[Measures].[Paliwa Wartosc Netto]';        F = '#,##0' },
+            @{ N = '[Measures].[Paliwa Marza]';                F = '#,##0' },
+            @{ N = '[Measures].[Paliwa Marza %]';              F = '0.00%' },
+            @{ N = '[Measures].[Paliwa Marza na Litr]';        F = '0.000' },
+            @{ N = '[Measures].[Paliwa Srednia Cena za Litr]'; F = '0.000' }
+        ) `
+        @( @{ N = '[Data].[Rok]'; M = '[Data].[Rok].&[2025]' } )
+    $ws.Columns.Item('A:B').EntireColumn.AutoFit() | Out-Null
+    [void](Dodaj-Wykres $ws $pt2 $xlBarClustered 'Marza procentowa wg typu paliwa (2025)' 500 30 480 320)
+
+    # ========================================================================
+    # ARKUSZ 3: REGIONY
+    # ========================================================================
+    $ws = $wb.Worksheets.Add([System.Reflection.Missing]::Value, $wb.Worksheets.Item($wb.Worksheets.Count))
+    $ws.Name = '3_Regiony'
+    $ws.Range('A1').Value2 = 'Sprzedaz wg regionow (2025)'
+    $ws.Range('A1').Font.Bold = $true; $ws.Range('A1').Font.Size = 14
+    $pt3 = Dodaj-Pivot $ws 'PT_Regiony' 'A6' `
+        @('[Stacja].[Region]', '[Stacja].[Miasto]') `
+        @(
+            @{ N = '[Measures].[Sprzedaz Netto Ogolem]'; F = '#,##0' },
+            @{ N = '[Measures].[Paliwa Ilosc Litrow]';   F = '#,##0' },
+            @{ N = '[Measures].[Marza Ogolem %]';        F = '0.00%' },
+            @{ N = '[Measures].[Udzial Paliw w Sprzedazy %]'; F = '0.00%' }
+        ) `
+        @( @{ N = '[Data].[Rok]'; M = '[Data].[Rok].&[2025]' } )
+    $ws.Columns.Item('A:B').EntireColumn.AutoFit() | Out-Null
+    [void](Dodaj-Wykres $ws $pt3 $xlPie 'Udzial regionow w sprzedazy (2025)' 520 30 460 320)
+
+    # ========================================================================
+    # ARKUSZ 4: STACJE (posortowane malejaco wg sprzedazy)
+    # ========================================================================
+    $ws = $wb.Worksheets.Add([System.Reflection.Missing]::Value, $wb.Worksheets.Item($wb.Worksheets.Count))
+    $ws.Name = '4_Stacje'
+    $ws.Range('A1').Value2 = 'Sprzedaz wg stacji (2025)'
+    $ws.Range('A1').Font.Bold = $true; $ws.Range('A1').Font.Size = 14
+    $pt4 = Dodaj-Pivot $ws 'PT_Stacje' 'A6' `
+        @('[Stacja].[Stacja]') `
+        @(
+            @{ N = '[Measures].[Sprzedaz Netto Ogolem]'; F = '#,##0' },
+            @{ N = '[Measures].[Paliwa Ilosc Litrow]';   F = '#,##0' },
+            @{ N = '[Measures].[Marza Ogolem %]';        F = '0.00%' },
+            @{ N = '[Measures].[Paliwa Srednia Cena za Litr]'; F = '0.000' }
+        ) `
+        @( @{ N = '[Data].[Rok]'; M = '[Data].[Rok].&[2025]' } )
+    [void]$pt4.RefreshTable()
+    $ws.Columns.Item('A').ColumnWidth = 34
+    [void](Dodaj-Wykres $ws $pt4 $xlBarClustered 'Sprzedaz netto wg stacji (2025)' 520 30 520 400)
+
+    # ========================================================================
+    # ARKUSZ 5: KATEGORIE I PODKATEGORIE
+    # ========================================================================
+    $ws = $wb.Worksheets.Add([System.Reflection.Missing]::Value, $wb.Worksheets.Item($wb.Worksheets.Count))
+    $ws.Name = '5_Kategorie'
+    $ws.Range('A1').Value2 = 'Struktura sprzedazy wg kategorii i podkategorii (2025)'
+    $ws.Range('A1').Font.Bold = $true; $ws.Range('A1').Font.Size = 14
+    $pt5 = Dodaj-Pivot $ws 'PT_Kategorie' 'A6' `
+        @('[Produkt].[Kategoria]', '[Produkt].[Podkategoria]') `
+        @(
+            @{ N = '[Measures].[Sprzedaz Netto Ogolem]'; F = '#,##0' },
+            @{ N = '[Measures].[Marza Ogolem %]';        F = '0.00%' },
+            @{ N = '[Measures].[Paliwa Ilosc Litrow]';   F = '#,##0' },
+            @{ N = '[Measures].[Sklep Wartosc Netto]';   F = '#,##0' }
+        ) `
+        @( @{ N = '[Data].[Rok]'; M = '[Data].[Rok].&[2025]' } )
+    $ws.Columns.Item('A:B').EntireColumn.AutoFit() | Out-Null
+    [void](Dodaj-Wykres $ws $pt5 $xlColumnClustered 'Sprzedaz netto wg kategorii (2025)' 520 30 480 320)
+
+    # ========================================================================
+    # ARKUSZ 6: CENY PB95 VS KONKURENCJA
+    # ========================================================================
+    $ws = $wb.Worksheets.Add([System.Reflection.Missing]::Value, $wb.Worksheets.Item($wb.Worksheets.Count))
+    $ws.Name = '6_Ceny_PB95'
+    $ws.Range('A1').Value2 = 'Ceny PB95 i pozycja wobec konkurencji wg regionow (2025)'
+    $ws.Range('A1').Font.Bold = $true; $ws.Range('A1').Font.Size = 14
+    $pt6 = Dodaj-Pivot $ws 'PT_CenyPB95' 'A6' `
+        @('[Stacja].[Region]') `
+        @(
+            @{ N = '[Measures].[Ceny Srednia Sprzedazy Netto]';      F = '0.000' },
+            @{ N = '[Measures].[Ceny Srednia Konkurencji Netto]';    F = '0.000' },
+            @{ N = '[Measures].[Ceny Odchylenie od Konkurencji %]';  F = '0.00%' },
+            @{ N = '[Measures].[Ceny Marza Jednostkowa]';            F = '0.000' }
+        ) `
+        @( @{ N = '[Data].[Rok]'; M = '[Data].[Rok].&[2025]' },
+           @{ N = '[Produkt].[TypPaliwa]'; M = '[Produkt].[TypPaliwa].&[PB95]' } )
+    $ws.Columns.Item('A:B').EntireColumn.AutoFit() | Out-Null
+    [void](Dodaj-Wykres $ws $pt6 $xlColumnClustered 'Ceny PB95: nasze vs konkurencja (2025)' 520 30 480 320)
+
+    # --- porzadkowanie arkuszy: Opis, 1..6 ---
+    $kolejnosc = @('Opis','1_Sprzedaz_lata','2_Marze_paliw','3_Regiony','4_Stacje','5_Kategorie','6_Ceny_PB95')
+    $pozycja = 1
+    foreach ($n in $kolejnosc) {
+        $wb.Worksheets.Item($n).Move($wb.Worksheets.Item($pozycja))
+        $pozycja++
+    }
+    $wb.Worksheets.Item('Opis').Activate() | Out-Null
+    $xl.ScreenUpdating = $true
+
+    $wb.SaveAs($plikWynik, 51)
+    Write-Host ('Zapisano raport: ' + $plikWynik)
+    $wb.Close($false)
+}
+catch {
+    Write-Host ('BLAD: ' + $_.Exception.Message)
+    throw
+}
+finally {
+    $xl.Quit()
+    [System.Runtime.Interopservices.Marshal]::ReleaseComObject($xl) | Out-Null
+}

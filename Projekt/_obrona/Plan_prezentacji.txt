@@ -1,0 +1,185 @@
+===============================================================================
+            PLAN PREZENTACJI / OBRONY PROJEKTU OLAP (10-12 minut)
+            Siec stacji paliw "PetroNet"
+===============================================================================
+
+PRZED OBRONA - checklist (5 min przed)
+------------------------------------------------------------------------------
+[ ] SSMS otwarty: Database Engine -> localhost\SQL2025SETAB  (SSMS 22 lub 20)
+      UWAGA - Analysis Services w SSMS:
+        - SSMS 22: nie ma Obszaru Analysis Services (pozycja wyszarzona);
+        - SSMS 20: Object Explorer AS wywala blad "Invalid connection information
+          ... (ObjectExplorer)" - to niezgodnosc SSMS 20.2 z SSAS z SQL 2025
+          (funkcja IsIMBIServer), a NIE problem z kostka (kostka odpowiada:
+          test ADOMD i skrypty ponizej dzialaja).
+      Dlatego kostke pokazujemy: _obrona\Pokaz_kostke.ps1 + Uruchom_MDX.ps1
+      + raport Excel. (Mozesz sprobowac w SSMS 20: File -> New -> Analysis
+      Services MDX Query - ta sciezka omija Object Explorer.)
+[ ] Otworz w SSMS plik: _obrona\DEMO_1_SQL.sql  (baza HurtowniaPaliwa)
+[ ] Otworz okno PowerShell w _obrona i przygotuj: Pokaz_kostke.ps1
+[ ] Excel otwarty na raport\Raport_OLAP_KostkaPaliwa.xlsx (arkusz 1_Sprzedaz_lata)
+[ ] Dokumentacja.txt otwarta w Notatniku (pkt 1 - punkty, pkt 8 - slownik danych)
+[ ] Sprawdz, ze kostka jest Processed (Object Explorer -> KostkaPaliwa -> stan)
+[ ] W razie problemow: uruchom 06_uruchom_zapytania_MDX (plik raport\wyniki_zapytan_MDX.txt
+    jest dowodem, ze wszystkie zapytania dzialaja)
+[ ] NIE uruchamiaj generatora danych (02) w trakcie obrony - trwa ~100 s
+
+------------------------------------------------------------------------------
+0. WSTEP (30-60 s) - powiedz, co jest czym
+------------------------------------------------------------------------------
+"Projekt to hurtownia danych w SQL Serverze i kostka SSAS Multidimensional.
+Temat: siec 24 stacji paliw PetroNet, dane z systemu sprzedazowego za lata
+2023-2025. Cala sciezka: baza zrodlowa (ZrodloPaliwa) -> ETL -> hurtownia
+gwiazda (HurtowniaPaliwa: 6 wymiarow, 6 faktow) -> kostka OLAP (KostkaPaliwa:
+6 wymiarow, 6 grup miar, 38 miar bazowych + 28 miar kalkulowanych MDX) ->
+raport Excel z tabelami przestawnymi podlaczonymi do kostki. Sa 4 role
+bezpieczenstwa, m.in. ograniczenie danych regionu i ukrycie kosztow."
+
+------------------------------------------------------------------------------
+1. HURTOWNIA (2-3 min) - DEMO_1_SQL.sql, bloki 0-4
+------------------------------------------------------------------------------
+Blok 0  : pokaz serwer/instancje i bazy (ZrodloPaliwa, HurtowniaPaliwa).
+Blok 1  : tabela wymiarow i faktow z liczba wierszy.
+          POWIEDZ: "6 wymiarow: Data(1096 dni), Stacja(24), Produkt(36),
+                    Dostawca(12), Klient(3001), Pracownik(144);
+                    6 faktow, lacznie ~2,5 mln wierszy."
+Blok 2  : DimData - pokaz kolumny RokKwartal, RokMiesiac, NazwaRokMiesiac.
+          POWIEDZ (wazne!): "Kwartal 1-4 i miesiac 1-12 nie sa unikalne miedzy
+                    latami, dlatego sa klucze zlozone np. 20241 = 2025 Q1.
+                    Bez tego SSAS scalalby dane roznych lat."
+Blok 3  : zlaczenie faktu z 3 wymiarami (region x typ paliwa 2025) - pokaz
+          marze: PB95 ~6,8%, ON ~6,9%, PB98 ~9,3%, LPG ~11,8%.
+          POWIEDZ: "To jest gwiazda: fakty w srodku, wymiary wokol; klucze
+                    sztuczne IDENTITY + klucze obce."
+Blok 4  : etl.EtlLog - 12 krokow, czasy, statusy OK, liczba wierszy.
+          POWIEDZ: "ETL jest idempotentny (MERGE dla wymiarow, NOT EXISTS dla
+                    faktow), kazdy krok jest logowany, blad przerywa proces."
+
+Jesli pytaja o ETL - pokaz blok 5 (kod LoadDimStacja, MERGE + UPDATE/INSERT)
+albo 03_skrypt_etl.txt w Notatniku (m.in. 3 tabele SCD1, DimData z polskimi
+nazwami i swietami ruchomymi - funkcja etl.fnWielkanoc).
+
+------------------------------------------------------------------------------
+2. KOSTKA SSAS (3-4 min) - PowerShell: _obrona\Pokaz_kostke.ps1
+------------------------------------------------------------------------------
+Uruchom w PowerShell (w folderze _obrona):
+    powershell -ExecutionPolicy Bypass -File Pokaz_kostke.ps1
+Skrypt wypisuje: baze KostkaPaliwa (stan Processed), 6 wymiarow z atrybutami
+i hierarchiami, 6 grup miar z 38 miarami bazowymi i wymiarami powiazanymi,
+28 miar kalkulowanych MDX, 4 role z uprawnieniami, a na koncu wykonuje
+4 zapytania MDX (wyniki roczne, kwartaly 2025, marze paliw, TOP 5 stacji).
+SAVE na obrone: mozesz wczesniej zrobic zrzut ekranu / zapisac wynik do pliku.
+
+Co powiedziec przy kolejnych blokach wyniku:
+  - WYMIARY: "6 wymiarow; przyklad hierarchii: Stacja: Region > Wojewodztwo >
+      Miasto > Stacja; Produkt: Kategoria > Podkategoria > Produkt;
+      Data: Kalendarz (Rok > RokKwartal > RokMiesiac > Data)."
+  - GRUPY MIAR: "6 grup (Sprzedaz Paliw, Sprzedaz Sklep, Uslugi, Dostawy,
+      Stany Zbiornikow, Ceny Dnia), 38 miar bazowych; kazda grupa powiazana
+      tylko z wymiarami, ktore ma w tabeli faktu (np. Dostawy z Dostawca,
+      Stany i Ceny tylko z Data, Stacja, Produkt)."
+  - MIARY KALKULOWANE: "28 miar MDX, np. Paliwa Marza % = marza / wartosc netto;
+      Paliwa Srednia Cena za Litr = wartosc / litry; Dynamika Sprzedazy R/R % =
+      PARALLELPERIOD rok wczesniej; Stany Zapelnienie % = sredni stan /
+      pojemnosc - bo wersja Standard nie ma miar semi-additive (LastNonEmpty
+      jest tylko w Enterprise)."
+  - ROLE: "Administrator (pelny dostep + Process), Analityk (odczyt),
+      Kierownik Regionu (ograniczenie wymiaru Stacja: regiony Polnoc i Zachod),
+      Kasjer (ograniczenie komorek: bez kosztow i marz)."
+
+METADANE KOSTKI W SSMS (odpowiednik Object Explorera, bez PowerShell):
+  Otworz w SSMS 22 (Database Engine -> localhost\SQL2025SETAB) plik
+  _obrona\DEMO_4_metadane_kostki_w_SSMS.sql i wykonuj F5:
+   1) wymiary kostki + liczba czlonkow,
+   2) hierarchie uzytkownika z poziomami (Kalendarz, Geograficzna, Kategorie, ...),
+   3) miary bazowe wg grup miar (38),
+   4) miary kalkulowane MDX z wyrazeniami (28),
+   5) podsumowanie liczby miar wg grup,
+   6) przyklad zapytania MDX.
+  (dziala przez linked server SSAS_KOSTKA i DMV $SYSTEM.MDSCHEMA_*)
+
+MDX W SSMS (tak, da sie - przez linked server):
+  Otworz w SSMS 22 (Database Engine -> localhost\SQL2025SETAB) plik
+  _obrona\DEMO_3_MDX_w_SSMS.sql i wykonuj F5. Kazde zapytanie to:
+      SELECT * FROM OPENQUERY(SSAS_KOSTKA, 'SELECT { [Measures].[...] } ON COLUMNS,
+             [Data].[Kalendarz].[Rok].Members ON ROWS FROM [KostkaPaliwa]')
+  Linked server SSAS_KOSTKA (provider MSOLAP, katalog KostkaPaliwa) jest juz
+  utworzony - sposob zalozenia jest w sekcji 0 pliku DEMO_3.
+  Uwaga: wyniki wracaja jak zwykla tabela - poziomy hierarchii sa osobnymi
+  kolumnami ([Data].[Kalendarz].[Rok].[MEMBER_CAPTION]), a ulamki sa w postaci
+  dziesietnej (0.0725 = 7,25%).
+
+Zapytania MDX "na zywo" bez SSMS (gdy prowadzacy chce zobaczyc wykonanie):
+    powershell -File Uruchom_MDX.ps1 -Mdx "SELECT { [Measures].[Sprzedaz Netto Ogolem] } ON COLUMNS, [Data].[Kalendarz].[Rok].Members ON ROWS FROM [KostkaPaliwa]"
+    powershell -File Uruchom_MDX.ps1 -Plik zapytanie.mdx     (zapytanie z pliku)
+    powershell -File Uruchom_MDX.ps1 -Lista                  (lista 28 miar kalkulowanych i miar bazowych)
+  (w SSMS 20 mozesz tez sprobowac: File -> New -> Analysis Services MDX Query)
+
+Zapytania MDX (wariant DEMO_2_MDX.txt w SSMS 20 / albo wyniki z Pokaz_kostke.ps1):
+  Z1: 2023: 72,59 mln zl; 2024: 74,67 mln (+2,87%); 2025: 76,96 mln (+3,06%)
+      -> pokaz miary kalkulowane w kolumnach.
+  Z2: drilldown hierarchii Kalendarz na kwartaly 2025
+      (Q1 15,16 mln; Q2 17,86; Q3 19,31; Q4 16,82 - sezonowosc: Q3 wakacje).
+  Z3: marze wg typu paliwa (PB95 6,83%, ON 6,86%, PB98 9,35%, LPG 11,83%).
+  Z4: TOPCOUNT - 10 najlepszych stacji 2025 (Gdansk Portowa, Piotrkow, Szczecin...).
+  Z5: struktura wg kategorii: Paliwa 90% udzialu, Marza Ogolem % rosnie.
+  Z6: zbiorniki: zapelnienie 41-48%, temperatura srednia 19 C.
+  Z7: ceny PB95 vs konkurencja wg regionow (odchylenie ~0%).
+  Z8: lista wybranych miar kalkulowanych - jedno zapytanie.
+
+Jesli pytaja o role:
+  - Kierownik Regionu: Cube -> Cube Permissions albo wymiar Stacja ->
+    Dimension Data Permissions -> atrybut Region, AllowedSet = {Polnoc, Zachod}.
+    POWIEDZ: "Kierownik regionu nie widzi sprzedazy z Centrum, Poludnia i Wschodu;
+    sumy licza sie tylko z dozwolonych wierszy."
+  - Kasjer: Cube -> Cell Permissions -> dozwolone tylko miary sprzedazowe
+    (bez kosztow i marz) - komorki z kosztami sa niedostepne.
+
+------------------------------------------------------------------------------
+3. RAPORT EXCEL (2 min)
+------------------------------------------------------------------------------
+  Excel -> Raport_OLAP_KostkaPaliwa.xlsx:
+  - Arkusz 1_Sprzedaz_lata: tabela przestawna + wykres; kliknij prawym w tabelę
+    -> Odswiez (Refresh) - dane ida prosto z kostki przez MSOLAP.
+  - Arkusz 2_Marze_paliw: filtr strony Rok = 2025; pokaz marze %.
+  - Arkusz 4_Stacje: 24 stacje 2025.
+  - Arkusz 5_Kategorie: Kategoria > Podkategoria (drilldown hierarchii).
+  - Arkusz 6_Ceny_PB95: dwa filtry (Rok, TypPaliwa=PB95).
+  POWIEDZ: "Tabele przestawne sa podlaczone bezposrednio do kostki SSAS
+            (provider MSOLAP.8), a nie do hurtowni - kazde odswiezenie to
+            zapytanie MDX."
+
+------------------------------------------------------------------------------
+4. DOKUMENTACJA I PODSUMOWANIE (1 min)
+------------------------------------------------------------------------------
+  - Otworz Dokumentacja.txt: pkt 1 (wyliczenie punktow: 1+1+1+1+6+1+1 = 12),
+    pkt 8 slownik danych, pkt 9 przykladowe zapytania MDX.
+  - Powiedz: "Wszystko odtwarza sie skryptami od zera w ~3 minuty:
+    01 hurtownia, 02 zrodlo+generator, 03 ETL, 04 kostka, 06 MDX, 07 Excel."
+
+------------------------------------------------------------------------------
+5. PYTANIA - patrz Obrona_sciaga.txt (tam sa gotowe odpowiedzi)
+------------------------------------------------------------------------------
+Najczestsze:
+  - Dlaczego gwiazda, a nie platka sniegu?
+  - Co to ziarno faktu? (podaj przyklad)
+  - Co to miara kalkulowana MDX? (podaj 2-3 przyklady + PARALLELPERIOD)
+  - Po co klucze zlozone RokKwartal/RokMiesiac w DimData?
+  - Czym sa relacje atrybutow w wymiarze?
+  - Jak dzialaja role i zabezpieczenia (wymiar vs komorki)?
+  - Skad dane i jak wyglada ETL?
+  - Co bylo najtrudniejsze?
+
+------------------------------------------------------------------------------
+FALLBACK - gdy cos nie zadziala na zywo
+------------------------------------------------------------------------------
+- SSMS 22 nie ma Analysis Services (wyszarzone): uzyj _obrona\Pokaz_kostke.ps1
+  i raportu Excel; ewentualnie zainstaluj rownolegle SSMS 20.x.
+- MDX w SSMS nie wykonuje sie: otworz raport\wyniki_zapytan_MDX.txt - tam sa
+  wszystkie zapytania z wynikami.
+- Excel nie odswieza: prawy na tabeli -> Odswiez; jesli nadal blad, pokaz
+  gotowe wartosci w tabeli (sa zapisane w pliku).
+- SSAS nie odpowiada: Object Explorer -> KostkaPaliwa prawy -> Process ->
+  Full Process (~15 s), albo uruchom 04_skrypt_kostki_SSAS (kopia .ps1).
+- Cokolwiek w SQL: wykonaj ponownie 03_skrypt_etl + EXEC etl.UruchomEtl (~75 s).
+===============================================================================

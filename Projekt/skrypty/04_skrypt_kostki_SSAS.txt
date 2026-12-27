@@ -1,0 +1,661 @@
+# ============================================================================
+# PROJEKT OLAP - SIEC STACJI PALIW
+# Plik: 04_skrypt_kostki_SSAS.txt   (skrypt PowerShell wykorzystujacy AMO)
+# Utworzenie i wdrozenie bazy uslug analitycznych SSAS:
+#   baza: KostkaPaliwa (tryb Multidimensional, zapytania MDX)
+#   instancja: DESKTOP-VJ1NI3A\SQL2025SETAB
+# Zawartosc: zrodlo danych, widok DSV, 6 wymiarow (atrybuty + hierarchie),
+#            6 grup miar, miary kalkulowane MDX, 3 role z uprawnieniami
+# Uruchomienie (kopia z rozszerzeniem .ps1):
+#   powershell -ExecutionPolicy Bypass -File 04_skrypt_kostki_SSAS.ps1
+# ============================================================================
+
+$ErrorActionPreference = 'Stop'
+
+# --- biblioteki AMO (skladnik SSMS 22) ---
+$amoDir = 'C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\'
+try { Add-Type -Path ($amoDir + 'Microsoft.AnalysisServices.Core.dll') -ErrorAction SilentlyContinue } catch { }
+Add-Type -Path ($amoDir + 'Microsoft.AnalysisServices.dll')
+
+$instancja = 'DESKTOP-VJ1NI3A\SQL2025SETAB'
+$srv = New-Object Microsoft.AnalysisServices.Server
+$srv.Connect($instancja)
+Write-Host ('SSAS: ' + $instancja + ' | wersja ' + $srv.Version + ' | tryb ' + $srv.ServerMode)
+
+if ($srv.Databases.Contains('KostkaPaliwa')) {
+    $srv.Databases['KostkaPaliwa'].Drop()
+    Write-Host 'Usunieto istniejaca baze KostkaPaliwa'
+}
+
+$db = $srv.Databases.Add('KostkaPaliwa')
+$db.EstimatedSize = 150
+$db.Update()
+Write-Host 'Utworzono baze KostkaPaliwa'
+
+# ============================================================================
+# 1. ZRODLO DANYCH (hurtownia HurtowniaPaliwa na tym samym wystapieniu SQL)
+# ============================================================================
+$ds = $db.DataSources.AddNew('HurtowniaPaliwa', 'HurtowniaPaliwa')
+$ds.ConnectionString = 'Provider=MSOLEDBSQL;Data Source=localhost\SQL2025SETAB;Initial Catalog=HurtowniaPaliwa;Integrated Security=SSPI;'
+# impersonacja konta uslugi SSAS (NT Service\MSOLAP$SQL2025SETAB) - konto ma nadany dostep db_datareader
+$ds.ImpersonationInfo = New-Object Microsoft.AnalysisServices.ImpersonationInfo(
+    [Microsoft.AnalysisServices.ImpersonationMode]::ImpersonateServiceAccount)
+$ds.Update()
+Write-Host 'Dodano zrodlo danych HurtowniaPaliwa (impersonacja: konto uslugi SSAS)'
+
+# ============================================================================
+# 2. WIDOK ZRODLA DANYCH (DSV) - schemat tabel hurtowni
+# ============================================================================
+Add-Type -AssemblyName System.Data
+$tabele = @('DimData','DimStacja','DimProdukt','DimDostawca','DimKlient','DimPracownik',
+            'FactSprzedazPaliw','FactSprzedazSklepu','FactUslugi','FactDostawy','FactStanyZbiornikow','FactCenyDnia')
+$conn = New-Object System.Data.SqlClient.SqlConnection('Server=localhost\SQL2025SETAB;Database=HurtowniaPaliwa;Integrated Security=True;TrustServerCertificate=True')
+$dsData = New-Object System.Data.DataSet
+foreach ($t in $tabele) {
+    $da = New-Object System.Data.SqlClient.SqlDataAdapter("SELECT TOP 0 * FROM dbo.$t", $conn)
+    [void]$da.Fill($dsData, $t)
+}
+# klucze glowne tabel (bez nich SSAS nie potrafi zlaczyc faktow z wymiarami)
+$klucze = @{
+    DimData='DataID'; DimStacja='StacjaID'; DimProdukt='ProduktID'; DimDostawca='DostawcaID';
+    DimKlient='KlientID'; DimPracownik='PracownikID';
+    FactSprzedazPaliw='SprzedazPaliwID'; FactSprzedazSklepu='SprzedazSklepuID'; FactUslugi='UslugaID';
+    FactDostawy='DostawaID'; FactStanyZbiornikow='StanID'; FactCenyDnia='CenaID'
+}
+foreach ($t in $klucze.Keys) {
+    $tab = $dsData.Tables[$t]
+    $tab.PrimaryKey = @($tab.Columns[$klucze[$t]])
+}
+
+# relacje kluczy obcych fakt -> wymiar (schemat DSV widziany przez SSAS)
+$relacjeDsv = @(
+    @('FactSprzedazPaliw','DataID','DimData','DataID'),
+    @('FactSprzedazPaliw','StacjaID','DimStacja','StacjaID'),
+    @('FactSprzedazPaliw','ProduktID','DimProdukt','ProduktID'),
+    @('FactSprzedazPaliw','KlientID','DimKlient','KlientID'),
+    @('FactSprzedazPaliw','PracownikID','DimPracownik','PracownikID'),
+    @('FactSprzedazSklepu','DataID','DimData','DataID'),
+    @('FactSprzedazSklepu','StacjaID','DimStacja','StacjaID'),
+    @('FactSprzedazSklepu','ProduktID','DimProdukt','ProduktID'),
+    @('FactSprzedazSklepu','KlientID','DimKlient','KlientID'),
+    @('FactSprzedazSklepu','PracownikID','DimPracownik','PracownikID'),
+    @('FactUslugi','DataID','DimData','DataID'),
+    @('FactUslugi','StacjaID','DimStacja','StacjaID'),
+    @('FactUslugi','ProduktID','DimProdukt','ProduktID'),
+    @('FactUslugi','KlientID','DimKlient','KlientID'),
+    @('FactUslugi','PracownikID','DimPracownik','PracownikID'),
+    @('FactDostawy','DataID','DimData','DataID'),
+    @('FactDostawy','StacjaID','DimStacja','StacjaID'),
+    @('FactDostawy','ProduktID','DimProdukt','ProduktID'),
+    @('FactDostawy','DostawcaID','DimDostawca','DostawcaID'),
+    @('FactStanyZbiornikow','DataID','DimData','DataID'),
+    @('FactStanyZbiornikow','StacjaID','DimStacja','StacjaID'),
+    @('FactStanyZbiornikow','ProduktID','DimProdukt','ProduktID'),
+    @('FactCenyDnia','DataID','DimData','DataID'),
+    @('FactCenyDnia','StacjaID','DimStacja','StacjaID'),
+    @('FactCenyDnia','ProduktID','DimProdukt','ProduktID')
+)
+foreach ($r in $relacjeDsv) {
+    $kolRodzic = $dsData.Tables[$r[2]].Columns[$r[3]]
+    $kolDziecko = $dsData.Tables[$r[0]].Columns[$r[1]]
+    $rel = New-Object System.Data.DataRelation(('FK_' + $r[0] + '_' + $r[1]), $kolRodzic, $kolDziecko, $true)
+    [void]$dsData.Relations.Add($rel)
+}
+
+$dsv = $db.DataSourceViews.AddNew('DSV_HurtowniaPaliwa', 'DSV_HurtowniaPaliwa')
+$dsv.DataSourceID = $ds.ID
+$dsv.Schema = $dsData   # wlasciwosc Schema to obiekt DataSet (schemat tabel hurtowni z kluczami i relacjami)
+$dsv.Update()
+Write-Host ('Dodano widok DSV: ' + $dsData.Tables.Count + ' tabel, ' + $dsData.Relations.Count + ' relacji kluczy obcych')
+
+# ============================================================================
+# 3. WYMIARY
+# ============================================================================
+function Nowy-DataItem([string]$tabela, [string]$kolumna) {
+    $di = New-Object Microsoft.AnalysisServices.DataItem
+    $di.Source = New-Object Microsoft.AnalysisServices.ColumnBinding($tabela, $kolumna)
+    return $di
+}
+
+function Dodaj-Wymiar {
+    param(
+        [string]$Nazwa,
+        [string]$Tabela,
+        [string]$KluczAtrybut,
+        [string]$KluczKolumna,
+        [string]$KluczNazwaKolumna,
+        [string]$AllMember,
+        [string[]]$Atrybuty = @(),
+        [string[]]$Relacje = @(),
+        [string[]]$Hierarchie = @()
+    )
+
+    $w = $db.Dimensions.AddNew($Nazwa, $Nazwa)
+    $w.Source = New-Object Microsoft.AnalysisServices.DataSourceViewBinding($dsv.ID)
+    $w.AttributeAllMemberName = $AllMember
+    $mapa = @{}
+
+    # atrybut kluczowy
+    $klucz = New-Object Microsoft.AnalysisServices.DimensionAttribute
+    $klucz.Name = $KluczAtrybut
+    $klucz.ID = $KluczAtrybut
+    $klucz.Usage = [Microsoft.AnalysisServices.AttributeUsage]::Key
+    [void]$klucz.KeyColumns.Add((Nowy-DataItem $Tabela $KluczKolumna))
+    $klucz.NameColumn = Nowy-DataItem $Tabela $KluczNazwaKolumna
+    $klucz.AttributeHierarchyVisible = $true
+    [void]$w.Attributes.Add($klucz)
+    $mapa[$KluczAtrybut] = $klucz
+
+    # atrybuty zwykle: 'Nazwa=Kolumna' lub 'Nazwa=Kolumna:KolumnaNazwy'
+    foreach ($def in $Atrybuty) {
+        $p = $def.Split('=')
+        $nazwaA = $p[0]
+        $kol = $p[1]
+        $kolNazwy = $null
+        if ($kol.Contains(':')) { $q = $kol.Split(':'); $kol = $q[0]; $kolNazwy = $q[1] }
+        $at = New-Object Microsoft.AnalysisServices.DimensionAttribute
+        $at.Name = $nazwaA
+        $at.ID = $nazwaA
+        [void]$at.KeyColumns.Add((Nowy-DataItem $Tabela $kol))
+        if ($kolNazwy) { $at.NameColumn = Nowy-DataItem $Tabela $kolNazwy }
+        [void]$w.Attributes.Add($at)
+        $mapa[$nazwaA] = $at
+    }
+
+    # relacje atrybutow: 'Dziecko>Rodzic'
+    foreach ($rel in $Relacje) {
+        $p = $rel.Split('>')
+        $ar = New-Object Microsoft.AnalysisServices.AttributeRelationship
+        $ar.AttributeID = $mapa[$p[1]].ID
+        [void]$mapa[$p[0]].AttributeRelationships.Add($ar)
+    }
+
+    # hierarchie: 'Nazwa:Poziom1,Poziom2,...' (poziomy = nazwy atrybutow)
+    foreach ($h in $Hierarchie) {
+        $p = $h.Split(':')
+        $hier = New-Object Microsoft.AnalysisServices.Hierarchy
+        $hier.Name = $p[0]
+        $hier.ID = $p[0]
+        foreach ($poz in $p[1].Split(',')) {
+            $lv = New-Object Microsoft.AnalysisServices.Level
+            $lv.Name = $poz
+            $lv.ID = $poz
+            $lv.SourceAttributeID = $mapa[$poz].ID
+            [void]$hier.Levels.Add($lv)
+        }
+        [void]$w.Hierarchies.Add($hier)
+    }
+
+    $w.Update()
+    Write-Host ('  wymiar ' + $Nazwa + ': ' + $w.Attributes.Count + ' atrybutow, ' + $w.Hierarchies.Count + ' hierarchii')
+}
+
+Write-Host 'Tworzenie wymiarow:'
+
+# --- 1. CZAS ---
+# Uwaga: Kwartal/Miesiac/TydzienRoku same w sobie nie sa unikalne w skali lat,
+# dlatego w hierarchiach uzywane sa klucze zlozone RokKwartal / RokMiesiac / RokTydzien.
+Dodaj-Wymiar -Nazwa 'Data' -Tabela 'DimData' -KluczAtrybut 'Data' -KluczKolumna 'DataID' -KluczNazwaKolumna 'Data' -AllMember 'Wszystkie dni' `
+    -Atrybuty @('Rok=Rok','Kwartal=Kwartal','RokKwartal=RokKwartal:NazwaKwartalu','Polrocze=Polrocze',
+                'Miesiac=Miesiac:NazwaMiesiaca','RokMiesiac=RokMiesiac:NazwaRokMiesiac','TydzienRoku=TydzienRoku',
+                'RokTydzien=RokTydzien:NazwaTygodnia','Dzien=Dzien','DzienTygodnia=DzienTygodnia:NazwaDniaTygodnia',
+                'CzyWeekend=CzyWeekend','CzySwieto=CzySwieto') `
+    -Relacje @('RokKwartal>Rok','RokMiesiac>RokKwartal','Data>RokMiesiac','RokKwartal>Polrocze','RokTydzien>Rok') `
+    -Hierarchie @('Kalendarz:Rok,RokKwartal,RokMiesiac,Data','Polrocza:Polrocze,RokKwartal,RokMiesiac','Tygodnie:Rok,RokTydzien')
+
+# --- 2. STACJA PALIW ---
+Dodaj-Wymiar -Nazwa 'Stacja' -Tabela 'DimStacja' -KluczAtrybut 'Stacja' -KluczKolumna 'StacjaID' -KluczNazwaKolumna 'NazwaStacji' -AllMember 'Wszystkie stacje' `
+    -Atrybuty @('KodStacji=KodStacji','Region=Region','Wojewodztwo=Wojewodztwo','Miasto=Miasto','KodPocztowy=KodPocztowy',
+                'Ulica=Ulica','TypStacji=TypStacji','KlasaStacji=KlasaStacji','CzyMaMyjnie=CzyMaMyjnie','CzyMaSklep=CzyMaSklep',
+                'CzyMaLadowarkeEV=CzyMaLadowarkeEV','LiczbaStanowisk=LiczbaStanowisk','DataOtwarcia=DataOtwarcia') `
+    -Relacje @('Miasto>Wojewodztwo','Wojewodztwo>Region','Stacja>Miasto','Stacja>TypStacji','Stacja>KlasaStacji') `
+    -Hierarchie @('Geograficzna:Region,Wojewodztwo,Miasto,Stacja','Typ stacji:TypStacji,Stacja','Klasa stacji:KlasaStacji,Stacja')
+
+# --- 3. PRODUKT ---
+Dodaj-Wymiar -Nazwa 'Produkt' -Tabela 'DimProdukt' -KluczAtrybut 'Produkt' -KluczKolumna 'ProduktID' -KluczNazwaKolumna 'NazwaProduktu' -AllMember 'Wszystkie produkty' `
+    -Atrybuty @('KodProduktu=KodProduktu','Kategoria=Kategoria','Podkategoria=Podkategoria','TypPaliwa=TypPaliwa',
+                'JednostkaMiary=JednostkaMiary','CzyPaliwo=CzyPaliwo','Marka=Marka','StawkaVAT=StawkaVAT','KrajPochodzenia=KrajPochodzenia') `
+    -Relacje @('Podkategoria>Kategoria','Produkt>Podkategoria','Produkt>TypPaliwa','Produkt>Marka') `
+    -Hierarchie @('Kategorie:Kategoria,Podkategoria,Produkt','Typ paliwa:TypPaliwa,Produkt','Marki:Marka,Produkt')
+
+# --- 4. DOSTAWCA ---
+Dodaj-Wymiar -Nazwa 'Dostawca' -Tabela 'DimDostawca' -KluczAtrybut 'Dostawca' -KluczKolumna 'DostawcaID' -KluczNazwaKolumna 'NazwaDostawcy' -AllMember 'Wszyscy dostawcy' `
+    -Atrybuty @('KodDostawcy=KodDostawcy','NIP=NIP','Kraj=Kraj','Wojewodztwo=Wojewodztwo','Miasto=Miasto',
+                'TypDostawcy=TypDostawcy','Koncern=Koncern','TerminPlatnosci=TerminPlatnosci','DataUmowy=DataUmowy','CzyAktywny=CzyAktywny') `
+    -Relacje @('Miasto>Wojewodztwo','Wojewodztwo>Kraj','Dostawca>Miasto','Dostawca>TypDostawcy','Dostawca>Koncern') `
+    -Hierarchie @('Lokalizacja:Kraj,Wojewodztwo,Miasto,Dostawca','Typ dostawcy:TypDostawcy,Dostawca','Koncerny:Koncern,Dostawca')
+
+# --- 5. KLIENT ---
+Dodaj-Wymiar -Nazwa 'Klient' -Tabela 'DimKlient' -KluczAtrybut 'Klient' -KluczKolumna 'KlientID' -KluczNazwaKolumna 'NazwaKlienta' -AllMember 'Wszyscy klienci' `
+    -Atrybuty @('KodKlienta=KodKlienta','TypKlienta=TypKlienta','Segment=Segment','PoziomLojalnosci=PoziomLojalnosci',
+                'KartaFlotowa=KartaFlotowa','Wojewodztwo=Wojewodztwo','Miasto=Miasto','GrupaWiekowa=GrupaWiekowa',
+                'Plec=Plec','DataRejestracji=DataRejestracji') `
+    -Relacje @('Klient>Segment','Klient>TypKlienta','Klient>PoziomLojalnosci','Klient>Miasto','Miasto>Wojewodztwo','Klient>GrupaWiekowa','Klient>Plec') `
+    -Hierarchie @('Segmentacja:Segment,PoziomLojalnosci,Klient','Lokalizacja:Wojewodztwo,Miasto,Klient')
+
+# --- 6. PRACOWNIK ---
+Dodaj-Wymiar -Nazwa 'Pracownik' -Tabela 'DimPracownik' -KluczAtrybut 'Pracownik' -KluczKolumna 'PracownikID' -KluczNazwaKolumna 'NazwaPracownika' -AllMember 'Wszyscy pracownicy' `
+    -Atrybuty @('KodPracownika=KodPracownika','Imie=Imie','Nazwisko=Nazwisko','Stanowisko=Stanowisko','Zmiana=Zmiana',
+                'Region=Region','Miasto=Miasto','NazwaStacji=NazwaStacji','DataZatrudnienia=DataZatrudnienia',
+                'StazLata=StazLata','TypUmowy=TypUmowy','Plec=Plec') `
+    -Relacje @('Pracownik>Stanowisko','Pracownik>Miasto','Miasto>Region','Pracownik>NazwaStacji','Pracownik>Zmiana','Pracownik>TypUmowy') `
+    -Hierarchie @('Lokalizacja:Region,Miasto,Pracownik','Stanowiska:Stanowisko,Pracownik')
+
+# ============================================================================
+# 4. KOSTKA - wymiary kostki + grupy miar
+# ============================================================================
+$cube = $db.Cubes.AddNew('KostkaPaliwa', 'KostkaPaliwa')
+$cube.Source = New-Object Microsoft.AnalysisServices.DataSourceViewBinding($dsv.ID)
+$cube.Language = 1033
+foreach ($d in @('Data','Stacja','Produkt','Dostawca','Klient','Pracownik')) {
+    [void]$cube.Dimensions.Add($d)
+}
+Write-Host ('Przygotowano kostke KostkaPaliwa z wymiarami: ' + $cube.Dimensions.Count)
+
+function Dodaj-GrupeMiar {
+    param(
+        [string]$Nazwa,
+        [string]$Tabela,
+        [object[]]$Wymiary,   # @{ Dim='Stacja'; Atrybut='Stacja' }
+        [object[]]$Miary      # @{ N='...'; K='kolumna'; A='Sum'; F='#,##0.00' }
+    )
+
+    # grupa miar tworzona przez kolekcje (Add(name, id)) - poprawne przypisanie do kostki
+    $mg = $cube.MeasureGroups.Add($Nazwa, $Nazwa)
+
+    foreach ($w in $Wymiary) {
+        $mgd = New-Object Microsoft.AnalysisServices.RegularMeasureGroupDimension
+        $mgd.CubeDimensionID = $w.Dim
+        $mga = New-Object Microsoft.AnalysisServices.MeasureGroupAttribute
+        $mga.AttributeID = $w.Atrybut
+        $mga.Type = [Microsoft.AnalysisServices.MeasureGroupAttributeType]::Granularity
+        $mgd.Attributes.Add($mga)
+        $mg.Dimensions.Add($mgd)
+    }
+
+    foreach ($m in $Miary) {
+        $me = New-Object Microsoft.AnalysisServices.Measure
+        $me.Name = $m.N
+        $me.ID = $m.N
+        $di = Nowy-DataItem $Tabela $m.K
+        $typ = 'Double'
+        if ($m.ContainsKey('T')) { $typ = $m.T }
+        switch ($typ) {
+            'Currency' { $di.DataType = [System.Data.OleDb.OleDbType]::Currency; $me.DataType = [Microsoft.AnalysisServices.MeasureDataType]::Currency }
+            'BigInt'   { $di.DataType = [System.Data.OleDb.OleDbType]::BigInt;   $me.DataType = [Microsoft.AnalysisServices.MeasureDataType]::BigInt   }
+            'Integer'  { $di.DataType = [System.Data.OleDb.OleDbType]::Integer;  $me.DataType = [Microsoft.AnalysisServices.MeasureDataType]::Integer  }
+            default    { $di.DataType = [System.Data.OleDb.OleDbType]::Double;   $me.DataType = [Microsoft.AnalysisServices.MeasureDataType]::Double   }
+        }
+        $me.Source = $di
+        $me.AggregateFunction = $m.A
+        if ($m.F) { $me.FormatString = $m.F }
+        $me.Visible = $true
+        $mg.Measures.Add($me)
+    }
+
+    $part = New-Object Microsoft.AnalysisServices.Partition
+    $part.Name = 'Partycja ' + $Nazwa
+    $part.ID = 'Partycja ' + $Nazwa
+    $partSource = New-Object Microsoft.AnalysisServices.DsvTableBinding
+    $partSource.DataSourceViewID = $dsv.ID
+    $partSource.TableID = $Tabela
+    $part.Source = $partSource
+    $part.StorageMode = [Microsoft.AnalysisServices.StorageMode]::Molap
+    $mg.Partitions.Add($part)
+
+    Write-Host ('  grupa miar ' + $Nazwa + ': ' + $mg.Measures.Count + ' miar, ' + $mg.Dimensions.Count + ' wymiarow')
+}
+
+Write-Host 'Tworzenie grup miar:'
+
+$wData = @{ Dim='Data'; Atrybut='Data' }
+$wStacja = @{ Dim='Stacja'; Atrybut='Stacja' }
+$wProdukt = @{ Dim='Produkt'; Atrybut='Produkt' }
+$wKlient = @{ Dim='Klient'; Atrybut='Klient' }
+$wPracownik = @{ Dim='Pracownik'; Atrybut='Pracownik' }
+$wDostawca = @{ Dim='Dostawca'; Atrybut='Dostawca' }
+
+# --- 1. sprzedaz paliw ---
+Dodaj-GrupeMiar -Nazwa 'Sprzedaz Paliw' -Tabela 'FactSprzedazPaliw' `
+    -Wymiary @($wData, $wStacja, $wProdukt, $wKlient, $wPracownik) `
+    -Miary @(
+        @{ N='Paliwa Liczba Transakcji'; K='SprzedazPaliwID'; A='Count'; F='#,##0'; T='BigInt' },
+        @{ N='Paliwa Ilosc Litrow'; K='IloscLitrow'; A='Sum'; F='#,##0.000'; T='Double' },
+        @{ N='Paliwa Wartosc Netto'; K='WartoscNetto'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Paliwa Wartosc Brutto'; K='WartoscBrutto'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Paliwa Koszt Zakupu'; K='KosztZakupu'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Paliwa Rabat'; K='RabatKwotowy'; A='Sum'; F='#,##0.00'; T='Currency' }
+    )
+
+# --- 2. sprzedaz w sklepie ---
+Dodaj-GrupeMiar -Nazwa 'Sprzedaz Sklep' -Tabela 'FactSprzedazSklepu' `
+    -Wymiary @($wData, $wStacja, $wProdukt, $wKlient, $wPracownik) `
+    -Miary @(
+        @{ N='Sklep Liczba Pozycji'; K='SprzedazSklepuID'; A='Count'; F='#,##0'; T='BigInt' },
+        @{ N='Sklep Ilosc Sztuk'; K='IloscSztuk'; A='Sum'; F='#,##0'; T='Integer' },
+        @{ N='Sklep Wartosc Netto'; K='WartoscNetto'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Sklep Wartosc Brutto'; K='WartoscBrutto'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Sklep Koszt Towaru'; K='KosztTowaru'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Sklep Rabat'; K='RabatKwotowy'; A='Sum'; F='#,##0.00'; T='Currency' }
+    )
+
+# --- 3. uslugi ---
+Dodaj-GrupeMiar -Nazwa 'Uslugi' -Tabela 'FactUslugi' `
+    -Wymiary @($wData, $wStacja, $wProdukt, $wKlient, $wPracownik) `
+    -Miary @(
+        @{ N='Uslugi Liczba Zlecen'; K='UslugaID'; A='Count'; F='#,##0'; T='BigInt' },
+        @{ N='Uslugi Liczba Uslug'; K='LiczbaUslug'; A='Sum'; F='#,##0'; T='Integer' },
+        @{ N='Uslugi Czas Min'; K='CzasTrwaniaMin'; A='Sum'; F='#,##0'; T='Integer' },
+        @{ N='Uslugi Wartosc Netto'; K='WartoscNetto'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Uslugi Wartosc Brutto'; K='WartoscBrutto'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Uslugi Koszt Materialow'; K='KosztMaterialow'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Uslugi Rabat'; K='RabatKwotowy'; A='Sum'; F='#,##0.00'; T='Currency' }
+    )
+
+# --- 4. dostawy ---
+Dodaj-GrupeMiar -Nazwa 'Dostawy' -Tabela 'FactDostawy' `
+    -Wymiary @($wData, $wStacja, $wProdukt, $wDostawca) `
+    -Miary @(
+        @{ N='Dostawy Liczba Dostaw'; K='DostawaID'; A='Count'; F='#,##0'; T='BigInt' },
+        @{ N='Dostawy Ilosc'; K='IloscDostarczona'; A='Sum'; F='#,##0.000'; T='Double' },
+        @{ N='Dostawy Wartosc Netto'; K='WartoscDostawyNetto'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Dostawy Koszt Transportu'; K='KosztTransportu'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Dostawy Rabat'; K='RabatDostawcy'; A='Sum'; F='#,##0.00'; T='Currency' },
+        @{ N='Dostawy Liczba Cystern'; K='LiczbaCystern'; A='Sum'; F='#,##0'; T='Integer' }
+    )
+
+# --- 5. stany zbiornikow ---
+# Uwaga: wersja Standard nie obsluguje miar semi-additive (LastNonEmpty, AverageOfChildren).
+# Miary migawkowe modelujemy jako Sum/Max + miary kalkulowane MDX (srednie, wskazniki).
+Dodaj-GrupeMiar -Nazwa 'Stany Zbiornikow' -Tabela 'FactStanyZbiornikow' `
+    -Wymiary @($wData, $wStacja, $wProdukt) `
+    -Miary @(
+        @{ N='Stany Liczba Pomirow'; K='StanID'; A='Count'; F='#,##0'; T='BigInt' },
+        @{ N='Stany Stan Litrow'; K='StanLitrow'; A='Sum'; F='#,##0.000'; T='Double' },
+        @{ N='Stany Pojemnosc Zbiornika'; K='PojemnoscZbiornika'; A='Max'; F='#,##0.000'; T='Double' },
+        @{ N='Stany Sprzedaz Dnia'; K='IloscSprzedanaDnia'; A='Sum'; F='#,##0.000'; T='Double' },
+        @{ N='Stany Dostawa Dnia'; K='IloscDostarczonaDnia'; A='Sum'; F='#,##0.000'; T='Double' },
+        @{ N='Stany Temperatura'; K='TemperaturaZbiornika'; A='Sum'; F='0.0'; T='Integer' },
+        @{ N='Stany Liczba Dostaw Dnia'; K='LiczbaDostawDnia'; A='Sum'; F='#,##0'; T='Integer' }
+    )
+
+# --- 6. ceny dnia ---
+Dodaj-GrupeMiar -Nazwa 'Ceny Dnia' -Tabela 'FactCenyDnia' `
+    -Wymiary @($wData, $wStacja, $wProdukt) `
+    -Miary @(
+        @{ N='Ceny Liczba Pomiarow'; K='CenaID'; A='Count'; F='#,##0'; T='BigInt' },
+        @{ N='Ceny Sprzedazy Netto'; K='CenaSprzedazyNetto'; A='Sum'; F='#,##0.000'; T='Double' },
+        @{ N='Ceny Sprzedazy Brutto'; K='CenaSprzedazyBrutto'; A='Sum'; F='#,##0.000'; T='Double' },
+        @{ N='Ceny Zakupu Netto'; K='CenaZakupuNetto'; A='Sum'; F='#,##0.000'; T='Double' },
+        @{ N='Ceny Konkurencji Netto'; K='CenaKonkurencjiNetto'; A='Sum'; F='#,##0.000'; T='Double' },
+        @{ N='Ceny Liczba Zmian'; K='LiczbaZmianCeny'; A='Sum'; F='#,##0'; T='Integer' }
+    )
+
+# zapis kostki (wymiary + wszystkie grupy miar) do serwera SSAS - ExpandFull obejmuje cala zawartosc
+$opts = [Microsoft.AnalysisServices.UpdateOptions]::ExpandFull
+$cube.Update($opts)
+Write-Host 'Zapisano kostke z grupami miar'
+
+# ============================================================================
+# 5. MIARY KALKULOWANE (MDX)
+# ============================================================================
+$mdx = @'
+/* ============================================================================
+   Miary kalkulowane MDX - kostka KostkaPaliwa
+   ============================================================================ */
+CALCULATE;
+
+/* --- marze i wskazniki sprzedazy paliw --- */
+CREATE MEMBER CURRENTCUBE.[Measures].[Paliwa Marza] AS
+    [Measures].[Paliwa Wartosc Netto] - [Measures].[Paliwa Koszt Zakupu],
+    FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Paliwa Marza %] AS
+    IIF(ISEMPTY([Measures].[Paliwa Wartosc Netto]) OR [Measures].[Paliwa Wartosc Netto] = 0, NULL,
+        [Measures].[Paliwa Marza] / [Measures].[Paliwa Wartosc Netto]),
+    FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Paliwa Srednia Cena za Litr] AS
+    IIF(ISEMPTY([Measures].[Paliwa Ilosc Litrow]) OR [Measures].[Paliwa Ilosc Litrow] = 0, NULL,
+        [Measures].[Paliwa Wartosc Netto] / [Measures].[Paliwa Ilosc Litrow]),
+    FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Paliwa Marza na Litr] AS
+    IIF(ISEMPTY([Measures].[Paliwa Ilosc Litrow]) OR [Measures].[Paliwa Ilosc Litrow] = 0, NULL,
+        [Measures].[Paliwa Marza] / [Measures].[Paliwa Ilosc Litrow]),
+    FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Paliwa Litry na Transakcje] AS
+    IIF(ISEMPTY([Measures].[Paliwa Liczba Transakcji]) OR [Measures].[Paliwa Liczba Transakcji] = 0, NULL,
+        [Measures].[Paliwa Ilosc Litrow] / [Measures].[Paliwa Liczba Transakcji]),
+    FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+/* --- marze sklepu i uslug --- */
+CREATE MEMBER CURRENTCUBE.[Measures].[Sklep Marza] AS
+    [Measures].[Sklep Wartosc Netto] - [Measures].[Sklep Koszt Towaru],
+    FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Sklep Marza %] AS
+    IIF(ISEMPTY([Measures].[Sklep Wartosc Netto]) OR [Measures].[Sklep Wartosc Netto] = 0, NULL,
+        [Measures].[Sklep Marza] / [Measures].[Sklep Wartosc Netto]),
+    FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Sklep Srednia Wartosc Pozycji] AS
+    IIF(ISEMPTY([Measures].[Sklep Ilosc Sztuk]) OR [Measures].[Sklep Ilosc Sztuk] = 0, NULL,
+        [Measures].[Sklep Wartosc Netto] / [Measures].[Sklep Ilosc Sztuk]),
+    FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Uslugi Marza] AS
+    [Measures].[Uslugi Wartosc Netto] - [Measures].[Uslugi Koszt Materialow],
+    FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Uslugi Sredni Czas Min] AS
+    IIF(ISEMPTY([Measures].[Uslugi Liczba Zlecen]) OR [Measures].[Uslugi Liczba Zlecen] = 0, NULL,
+        [Measures].[Uslugi Czas Min] / [Measures].[Uslugi Liczba Zlecen]),
+    FORMAT_STRING = '#,##0.0', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+/* --- wskazniki calej sprzedazy (paliwa + sklep + uslugi) --- */
+CREATE MEMBER CURRENTCUBE.[Measures].[Sprzedaz Netto Ogolem] AS
+    [Measures].[Paliwa Wartosc Netto] + [Measures].[Sklep Wartosc Netto] + [Measures].[Uslugi Wartosc Netto],
+    FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Marza Ogolem] AS
+    [Measures].[Paliwa Marza] + [Measures].[Sklep Marza] + [Measures].[Uslugi Marza],
+    FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Marza Ogolem %] AS
+    IIF(ISEMPTY([Measures].[Sprzedaz Netto Ogolem]) OR [Measures].[Sprzedaz Netto Ogolem] = 0, NULL,
+        [Measures].[Marza Ogolem] / [Measures].[Sprzedaz Netto Ogolem]),
+    FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Udzial Paliw w Sprzedazy %] AS
+    IIF(ISEMPTY([Measures].[Sprzedaz Netto Ogolem]) OR [Measures].[Sprzedaz Netto Ogolem] = 0, NULL,
+        [Measures].[Paliwa Wartosc Netto] / [Measures].[Sprzedaz Netto Ogolem]),
+    FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+/* --- dynamika rok do roku (time intelligence) --- */
+CREATE MEMBER CURRENTCUBE.[Measures].[Dynamika Sprzedazy R/R %] AS
+    IIF(
+        ISEMPTY([Measures].[Sprzedaz Netto Ogolem])
+        OR ISEMPTY((PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Sprzedaz Netto Ogolem]))
+        OR (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Sprzedaz Netto Ogolem]) = 0,
+        NULL,
+        ([Measures].[Sprzedaz Netto Ogolem]
+         - (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Sprzedaz Netto Ogolem]))
+        / (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1, [Data].[Kalendarz].CurrentMember), [Measures].[Sprzedaz Netto Ogolem])
+    ),
+    FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+/* wskazniki uzupelniajace (bez funkcji time intelligence wymagajacych wymiaru typu Time) */
+CREATE MEMBER CURRENTCUBE.[Measures].[Paliwa Srednia Wartosc Transakcji] AS
+    IIF(ISEMPTY([Measures].[Paliwa Liczba Transakcji]) OR [Measures].[Paliwa Liczba Transakcji] = 0, NULL,
+        [Measures].[Paliwa Wartosc Netto] / [Measures].[Paliwa Liczba Transakcji]),
+    FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Uslugi Srednia Wartosc Zlecenia] AS
+    IIF(ISEMPTY([Measures].[Uslugi Liczba Zlecen]) OR [Measures].[Uslugi Liczba Zlecen] = 0, NULL,
+        [Measures].[Uslugi Wartosc Netto] / [Measures].[Uslugi Liczba Zlecen]),
+    FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Paliwa Wskaznik Rabatow %] AS
+    IIF(ISEMPTY([Measures].[Paliwa Wartosc Netto]) OR ([Measures].[Paliwa Wartosc Netto] + [Measures].[Paliwa Rabat]) = 0, NULL,
+        [Measures].[Paliwa Rabat] / ([Measures].[Paliwa Wartosc Netto] + [Measures].[Paliwa Rabat])),
+    FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Dostawy Transport % Wartosci] AS
+    IIF(ISEMPTY([Measures].[Dostawy Wartosc Netto]) OR [Measures].[Dostawy Wartosc Netto] = 0, NULL,
+        [Measures].[Dostawy Koszt Transportu] / [Measures].[Dostawy Wartosc Netto]),
+    FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+/* --- zbiorniki --- */
+CREATE MEMBER CURRENTCUBE.[Measures].[Stany Sredni Stan Litrow] AS
+    IIF(ISEMPTY([Measures].[Stany Liczba Pomirow]) OR [Measures].[Stany Liczba Pomirow] = 0, NULL,
+        [Measures].[Stany Stan Litrow] / [Measures].[Stany Liczba Pomirow]),
+    FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+/* wskaznik zapelnienia = sredni stan / pojemnosc (dziala dla dowolnego okresu) */
+CREATE MEMBER CURRENTCUBE.[Measures].[Stany Zapelnienie %] AS
+    IIF(ISEMPTY([Measures].[Stany Pojemnosc Zbiornika]) OR [Measures].[Stany Pojemnosc Zbiornika] = 0, NULL,
+        [Measures].[Stany Sredni Stan Litrow] / [Measures].[Stany Pojemnosc Zbiornika]),
+    FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Stany Temperatura Srednia] AS
+    IIF(ISEMPTY([Measures].[Stany Liczba Pomirow]) OR [Measures].[Stany Liczba Pomirow] = 0, NULL,
+        [Measures].[Stany Temperatura] / [Measures].[Stany Liczba Pomirow]),
+    FORMAT_STRING = '0.0', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+/* --- ceny i konkurencja (srednie liczone jako suma / liczba pomiarow) --- */
+CREATE MEMBER CURRENTCUBE.[Measures].[Ceny Srednia Sprzedazy Netto] AS
+    IIF(ISEMPTY([Measures].[Ceny Liczba Pomiarow]) OR [Measures].[Ceny Liczba Pomiarow] = 0, NULL,
+        [Measures].[Ceny Sprzedazy Netto] / [Measures].[Ceny Liczba Pomiarow]),
+    FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Ceny Srednia Zakupu Netto] AS
+    IIF(ISEMPTY([Measures].[Ceny Liczba Pomiarow]) OR [Measures].[Ceny Liczba Pomiarow] = 0, NULL,
+        [Measures].[Ceny Zakupu Netto] / [Measures].[Ceny Liczba Pomiarow]),
+    FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Ceny Srednia Konkurencji Netto] AS
+    IIF(ISEMPTY([Measures].[Ceny Liczba Pomiarow]) OR [Measures].[Ceny Liczba Pomiarow] = 0, NULL,
+        [Measures].[Ceny Konkurencji Netto] / [Measures].[Ceny Liczba Pomiarow]),
+    FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Ceny Marza Jednostkowa] AS
+    IIF(ISEMPTY([Measures].[Ceny Liczba Pomiarow]) OR [Measures].[Ceny Liczba Pomiarow] = 0, NULL,
+        ([Measures].[Ceny Sprzedazy Netto] - [Measures].[Ceny Zakupu Netto]) / [Measures].[Ceny Liczba Pomiarow]),
+    FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+CREATE MEMBER CURRENTCUBE.[Measures].[Ceny Odchylenie od Konkurencji %] AS
+    IIF(ISEMPTY([Measures].[Ceny Konkurencji Netto]) OR [Measures].[Ceny Konkurencji Netto] = 0, NULL,
+        ([Measures].[Ceny Sprzedazy Netto] - [Measures].[Ceny Konkurencji Netto]) / [Measures].[Ceny Konkurencji Netto]),
+    FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+
+/* --- dostawy --- */
+CREATE MEMBER CURRENTCUBE.[Measures].[Dostawy Koszt Transportu na Litr] AS
+    IIF(ISEMPTY([Measures].[Dostawy Ilosc]) OR [Measures].[Dostawy Ilosc] = 0, NULL,
+        [Measures].[Dostawy Koszt Transportu] / [Measures].[Dostawy Ilosc]),
+    FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = 'Miary kalkulowane';
+'@
+
+$skryptMdx = $cube.MdxScripts.Add('MdxScript_MiaryKalkulowane', 'MdxScript_MiaryKalkulowane')
+$skryptMdx.DefaultScript = $true
+$cmd = New-Object Microsoft.AnalysisServices.Command
+$cmd.Text = $mdx
+[void]$skryptMdx.Commands.Add($cmd)
+$cube.Update([Microsoft.AnalysisServices.UpdateOptions]::ExpandFull)
+Write-Host ('Dodano skrypt MDX z ' + ([regex]::Matches($mdx,'CREATE MEMBER')).Count + ' miarami kalkulowanymi')
+
+# ============================================================================
+# 6. ROLE I UPRAWNIENIA
+# ============================================================================
+function Dodaj-Role {
+    param([string]$Nazwa, [string[]]$Czlonkowie, [bool]$Pelny = $false)
+    $role = $db.Roles.Add($Nazwa)
+    # SSAS wymaga, aby konta czlonkow istnialy w domenie/systemie operacyjnym,
+    # dlatego role inne niz Administrator pozostaja bez czlonkow - dodaje sie ich w SSMS
+    # (Role -> Members) lub przez skrypt wg potrzeb.
+    foreach ($c in $Czlonkowie) {
+        if ($c) {
+            $rm = New-Object Microsoft.AnalysisServices.RoleMember
+            $rm.Name = $c
+            [void]$role.Members.Add($rm)
+        }
+    }
+    $role.Update()
+
+    # uprawnienie do kostki tworzone fabryka kolekcji (Add(roleId)) - inaczej nie zostaje zapisane
+    $cp = $cube.CubePermissions.Add($Nazwa, $Nazwa, $Nazwa)
+    $cp.Read = [Microsoft.AnalysisServices.ReadAccess]::Allowed
+    if ($Pelny) {
+        $cp.Process = $true
+        $cp.ReadDefinition = [Microsoft.AnalysisServices.ReadDefinitionAccess]::Allowed
+        $cp.Write = [Microsoft.AnalysisServices.WriteAccess]::Allowed
+    }
+    return $role
+}
+
+Write-Host 'Tworzenie rol:'
+
+# --- rola 1: Administrator (pelne uprawnienia, przetwarzanie kostki) ---
+$rAdmin = Dodaj-Role -Nazwa 'Administrator' -Czlonkowie @('DESKTOP-VJ1NI3A\dominik') -Pelny $true
+Write-Host '  rola Administrator: pelny dostep + przetwarzanie'
+
+# --- rola 2: Analityk (pelny odczyt danych, bez zapisu) ---
+# konto administratora dodawane do rol demonstracyjnych - umozliwia testowanie rol
+# parametrem Roles= w connection stringu (w docelowym ukladzie role maja konta uzytkownikow)
+$rAnalityk = Dodaj-Role -Nazwa 'Analityk' -Czlonkowie @('DESKTOP-VJ1NI3A\dominik')
+Write-Host '  rola Analityk: odczyt calosci danych'
+
+# --- rola 3: Kierownik Regionu (dane tylko dla regionow Polnoc i Zachod) ---
+$rKierownik = Dodaj-Role -Nazwa 'Kierownik Regionu' -Czlonkowie @('DESKTOP-VJ1NI3A\dominik')
+# ograniczenie danych wymiaru Stacja: dozwolone wiersze tylko dla regionow Polnoc i Zachod
+# (w XMLA uprawnienia wymiarow przechowywane sa w CubePermission.DimensionPermissions)
+$cpKier = $cube.CubePermissions['Kierownik Regionu']
+$dp = $cpKier.DimensionPermissions.Add('Stacja')
+$dp.Read = [Microsoft.AnalysisServices.ReadAccess]::Allowed
+$ap = $dp.AttributePermissions.Add('Region')
+$ap.AllowedSet = '{[Stacja].[Region].&[Polnoc], [Stacja].[Region].&[Zachod]}'
+Write-Host '  rola Kierownik Regionu: wiersze wymiaru Stacja ograniczone do regionow Polnoc i Zachod'
+
+# --- rola 4: Kasjer (odczyt bez miar kosztowych i marz - ograniczenie na komorkach) ---
+$rKasjer = Dodaj-Role -Nazwa 'Kasjer' -Czlonkowie @('DESKTOP-VJ1NI3A\dominik')
+$cpKasjer = $cube.CubePermissions[$rKasjer.Name]
+$cell = $cpKasjer.CellPermissions.Add([Microsoft.AnalysisServices.CellPermissionAccess]::Read)
+$cell.Expression = @'
+{ [Measures].[Paliwa Ilosc Litrow], [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Wartosc Brutto],
+  [Measures].[Paliwa Rabat], [Measures].[Paliwa Liczba Transakcji],
+  [Measures].[Sklep Ilosc Sztuk], [Measures].[Sklep Wartosc Netto], [Measures].[Sklep Wartosc Brutto],
+  [Measures].[Sklep Rabat], [Measures].[Sklep Liczba Pozycji],
+  [Measures].[Uslugi Liczba Uslug], [Measures].[Uslugi Liczba Zlecen], [Measures].[Uslugi Wartosc Netto],
+  [Measures].[Uslugi Wartosc Brutto], [Measures].[Uslugi Rabat], [Measures].[Uslugi Czas Min] }
+'@
+
+$cube.Update([Microsoft.AnalysisServices.UpdateOptions]::ExpandFull)
+
+Write-Host ('Role w bazie: ' + (($db.Roles | ForEach-Object { $_.Name }) -join ', '))
+
+# ============================================================================
+# 7. PRZETWORZENIE (ProcessFull) i podsumowanie
+# ============================================================================
+Write-Host 'Przetwarzanie bazy (ProcessFull) - moze potrwac 1-3 minuty...'
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+$db.Process([Microsoft.AnalysisServices.ProcessType]::ProcessFull)
+$sw.Stop()
+Write-Host ('Przetwarzanie zakonczone w ' + [int]$sw.Elapsed.TotalSeconds + ' s')
+
+Write-Host ''
+Write-Host '=== PODSUMOWANIE BAZY KostkaPaliwa ==='
+Write-Host ('Wymiary    : ' + $db.Dimensions.Count)
+foreach ($w in $db.Dimensions) {
+    $liczbaHier = $w.Hierarchies.Count
+    Write-Host ('   - ' + $w.Name.PadRight(12) + ': ' + $w.Attributes.Count + ' atrybutow, ' + $liczbaHier + ' hierarchii')
+}
+Write-Host ('Grupy miar : ' + $cube.MeasureGroups.Count)
+$sumaMiar = 0
+foreach ($mg in $cube.MeasureGroups) {
+    Write-Host ('   - ' + $mg.Name.PadRight(20) + ': ' + $mg.Measures.Count + ' miar, wymiary: ' + (($mg.Dimensions | ForEach-Object { $_.CubeDimensionID }) -join ', '))
+    $sumaMiar += $mg.Measures.Count
+}
+Write-Host ('Miary bazowe: ' + $sumaMiar)
+Write-Host ('Role        : ' + (($db.Roles | ForEach-Object { $_.Name }) -join ', '))
+Write-Host 'Skrypt zakonczony sukcesem.'

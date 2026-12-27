@@ -1,0 +1,71 @@
+/* ============================================================================
+   DEMO NA OBRONE - czesc 2: zapytania MDX do kostki SSAS
+   W SSMS: Object Explorer -> Connect -> Server type: Analysis Services
+           -> Server name: DESKTOP-VJ1NI3A\SQL2025SETAB
+           -> prawy na Databases -> New Query -> MDX
+   Wklejaj kolejne zapytania (miedzy komentarzami) i wykonuj F5.
+   ============================================================================ */
+
+/* ---- 1. Zestawienie roczne calej sieci (miary bazowe + kalkulowane) ---- */
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem %],
+      [Measures].[Paliwa Ilosc Litrow], [Measures].[Paliwa Litry na Transakcje],
+      [Measures].[Dynamika Sprzedazy R/R %] } ON COLUMNS,
+    [Data].[Kalendarz].[Rok].Members ON ROWS
+FROM [KostkaPaliwa];
+
+/* ---- 2. Drilldown hierarchii Kalendarz: kwartaly 2025 ------------------ */
+SELECT
+    { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Marza %],
+      [Measures].[Paliwa Srednia Cena za Litr] } ON COLUMNS,
+    [Data].[Kalendarz].[Rok].&[2025].Children ON ROWS
+FROM [KostkaPaliwa];
+
+/* ---- 3. Marze wg typu paliwa (miary kalkulowane) ---------------------- */
+SELECT
+    { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Marza],
+      [Measures].[Paliwa Marza %], [Measures].[Paliwa Marza na Litr] } ON COLUMNS,
+    [Produkt].[Typ paliwa].[TypPaliwa].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+/* ---- 4. TOP 10 stacji wg sprzedazy netto ogolem w 2025 ---------------- */
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem %],
+      [Measures].[Paliwa Ilosc Litrow] } ON COLUMNS,
+    TOPCOUNT([Stacja].[Geograficzna].[Stacja].Members, 10,
+             [Measures].[Sprzedaz Netto Ogolem]) ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+/* ---- 5. Struktura sprzedazy wg kategorii (paliwa + sklep + uslugi) ---- */
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem %],
+      [Measures].[Udzial Paliw w Sprzedazy %] } ON COLUMNS,
+    NON EMPTY [Produkt].[Kategorie].[Kategoria].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+/* ---- 6. Stany zbiornikow: wskazniki wg paliwa (lipiec 2025) ----------- */
+SELECT
+    { [Measures].[Stany Sredni Stan Litrow], [Measures].[Stany Pojemnosc Zbiornika],
+      [Measures].[Stany Zapelnienie %], [Measures].[Stany Temperatura Srednia] } ON COLUMNS,
+    [Produkt].[Typ paliwa].[TypPaliwa].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[RokMiesiac].&[202507];
+
+/* ---- 7. Ceny PB95 wobec konkurencji wg regionow ----------------------- */
+SELECT
+    { [Measures].[Ceny Srednia Sprzedazy Netto], [Measures].[Ceny Srednia Konkurencji Netto],
+      [Measures].[Ceny Marza Jednostkowa] } ON COLUMNS,
+    [Stacja].[Geograficzna].[Region].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Typ paliwa].[TypPaliwa].&[PB95]);
+
+/* ---- 8. Lista miar kalkulowanych widoczna z poziomu MDX -------------- */
+SELECT
+    { [Measures].[Paliwa Marza], [Measures].[Paliwa Srednia Cena za Litr],
+      [Measures].[Sklep Marza %], [Measures].[Uslugi Marza],
+      [Measures].[Marza Ogolem], [Measures].[Dostawy Koszt Transportu na Litr] } ON COLUMNS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];

@@ -1,0 +1,88 @@
+# ============================================================================
+# PROJEKT OLAP - SIEC STACJI PALIW
+# Plik: 06_uruchom_zapytania_MDX.txt  (PowerShell + ADOMD.NET)
+# Uruchamia wszystkie zapytania z pliku 05_zapytania_MDX.txt i zapisuje wyniki
+# Uruchomienie (kopia z rozszerzeniem .ps1):
+#   powershell -ExecutionPolicy Bypass -File 06_uruchom_zapytania_MDX.ps1
+# ============================================================================
+
+$ErrorActionPreference = 'Stop'
+$katalog = Split-Path -Parent $MyInvocation.MyCommand.Path
+$amoDir = 'C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\'
+$null = [System.Reflection.Assembly]::LoadFrom($amoDir + 'Microsoft.AnalysisServices.AdomdClient.dll')
+
+$conn = New-Object Microsoft.AnalysisServices.AdomdClient.AdomdConnection 'Data Source=DESKTOP-VJ1NI3A\SQL2025SETAB;Initial Catalog=KostkaPaliwa;'
+$conn.Open()
+
+$tekst = Get-Content -Path (Join-Path $katalog '05_zapytania_MDX.txt') -Raw -Encoding UTF8
+$wyniki = New-Object System.Collections.Generic.List[string]
+
+$wzorzec = [regex]'(?s)/\* @@ (?<opis>.*?) @@ \*/\s*(?<mdx>.*?);\s*(?=/\* @@|\z)'
+$dopasowania = $wzorzec.Matches($tekst)
+Write-Host ('Znaleziono zapytan: ' + $dopasowania.Count)
+
+$nr = 0
+foreach ($m in $dopasowania) {
+    $nr += 1
+    $opis = $m.Groups['opis'].Value.Trim()
+    $mdx = $m.Groups['mdx'].Value.Trim()
+    $linie = New-Object System.Collections.Generic.List[string]
+    $linie.Add('')
+    $linie.Add('===============================================================================')
+    $linie.Add('ZAPYTANIE ' + $nr + ': ' + $opis)
+    $linie.Add('===============================================================================')
+    $linie.Add($mdx + ';')
+    $linie.Add('')
+    try {
+        $cmd = $conn.CreateCommand()
+        $cmd.CommandText = $mdx
+        $rdr = $cmd.ExecuteReader()
+        $naglowki = @()
+        for ($i = 0; $i -lt $rdr.FieldCount; $i++) {
+            $n = $rdr.GetName($i)
+            if ($n -match '\[MEMBER_CAPTION\]') { $n = ($n -replace '.*\.\[([^\]]+)\]\.\[MEMBER_CAPTION\]', '$1') }
+            $naglowki += $n
+        }
+        $szerokosci = @()
+        for ($i = 0; $i -lt $naglowki.Count; $i++) { $szerokosci += $naglowki[$i].Length }
+        $wiersze = @()
+        while ($rdr.Read()) {
+            $wart = @()
+            for ($i = 0; $i -lt $rdr.FieldCount; $i++) {
+                $v = $rdr.GetValue($i)
+                if ($v -is [double]) {
+                    if ([math]::Abs($v) -lt 1 -and $v -ne 0) { $s = [string][math]::Round($v, 4) }
+                    else { $s = [string][math]::Round($v, 2) }
+                } else { $s = [string]$v }
+                $wart += $s
+                if ($s.Length -gt $szerokosci[$i]) { $szerokosci[$i] = $s.Length }
+            }
+            $wiersze += ,$wart
+        }
+        $rdr.Close()
+
+        $linia = ''
+        for ($i = 0; $i -lt $naglowki.Count; $i++) { $linia += $naglowki[$i].PadRight($szerokosci[$i] + 2) }
+        $linie.Add($linia.TrimEnd())
+        $linia = ''
+        for ($i = 0; $i -lt $naglowki.Count; $i++) { $linia += ('-' * $szerokosci[$i]).PadRight($szerokosci[$i] + 2) }
+        $linie.Add($linia.TrimEnd())
+        foreach ($w in $wiersze) {
+            $linia = ''
+            for ($i = 0; $i -lt $w.Count; $i++) { $linia += ([string]$w[$i]).PadRight($szerokosci[$i] + 2) }
+            $linie.Add($linia.TrimEnd())
+        }
+        $linie.Add('')
+        $linie.Add('Wierszy wyniku: ' + $wiersze.Count)
+        Write-Host ('  [' + $nr + '] OK - ' + $wiersze.Count + ' wierszy : ' + $opis)
+    } catch {
+        $linie.Add('BLAD: ' + $_.Exception.Message)
+        Write-Host ('  [' + $nr + '] BLAD : ' + $opis + ' -> ' + $_.Exception.Message)
+    }
+    foreach ($l in $linie) { $wyniki.Add($l) }
+}
+
+$conn.Close()
+$plik = Join-Path (Split-Path -Parent $katalog) 'raport\wyniki_zapytan_MDX.txt'
+$wyniki | Set-Content -Path $plik -Encoding UTF8
+Write-Host ('Zapisano wyniki do: ' + $plik)

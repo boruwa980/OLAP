@@ -1,0 +1,21 @@
+# Archiwa i paczki
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# Pliki baz danych i zrzuty
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.bak
+*.dump
+*.sql
+
+# Typowe foldery/pliki środowiskowe (warto dorzucić)
+.env
+.env.*
+!.env.example
