@@ -1,141 +1,90 @@
-===============================================================================
                     DOKUMENTACJA PROJEKTU OLAP
-     Temat: Sieć stacji paliw "PetroNet" - hurtownia danych i kostka OLAP (SSAS MDX)
-===============================================================================
+Temat: Sieć stacji paliw "PetroNet" - hurtownia danych i kostka OLAP (SSAS MDX)
 
-Autorzy:            <<UZUPELNIJ: imiona i nazwiska czlonkow zespolu>>
-Przedmiot:          <<UZUPELNIJ: nazwa przedmiotu / prowadzacy>>
-Data oddania:       27.12.2026
-Srodowisko:         SQL Server 2025 (instancja localhost\SQL2025SETAB),
-                    SSAS Multidimensional (ta sama instancja), SSMS 22, Excel
-Dokumentacja:       plik TXT (niepakowany do ZIP)
+Autorzy:
+Dominik Markiewicz, Marcin Nisio
 
--------------------------------------------------------------------------------
 1. WYLICZENIE OCZEKIWANEJ LICZBY PUNKTÓW
--------------------------------------------------------------------------------
 
 Lp.  Element projektu                                                   Punkty
 ---  ---------------------------------------------------------------   ------
- 1   Dokumentacja zgodna z wymaganiami (format TXT, kolejnosc jak       1
+ 1   Dokumentacja zgodna z wymaganiami (format TXT, kolejnosc jak         1
      w tresci zadania)
  2   Hurtownia danych zbudowana prawidlowo:
-     3 fakty + 3 wymiary (min. 9 atrybutow) + 1 hierarchia              1
- 3   Kazde dodatkowe 3 fakty: mamy 12 tabel faktow (4 komplety po 3)  +  3
+     3 fakty + 3 wymiary (min. 9 atrybutow) + 1 hierarchia                1
+ 3   Kazde dodatkowe 3 fakty: mamy 12 tabel faktow (4 komplety po 3)    + 3
  4   Kazde dodatkowe 3 wymiary (min. 9 atrybutow i min. 1 hierarchia):
      mamy 13 wymiarow (12 analitycznych + wymiar techniczny kategorii
-     kosztu - 4 pelne komplety po 3 wymiary)                         +  3
-     ---- RAZEM HURTOWNIA: 7 pkt ----
+     kosztu - 4 pelne komplety po 3 wymiary)                            + 3
  5   System analityczny zbudowany prawidlowo (dziala z hurtownia):
-     SSAS MDX = 2 x punkty za hurtownie = 2 x 7 pkt                   14
- 6   Miara kalkulowana MDX (w kostce jest 52 miary kalkulowane)     +  1
- 7   Terminowosc: oddanie wczesniej niz 5 dni przed egzaminem        +  1
+     SSAS MDX = 2 x punkty za hurtownie = 2 x 7 pkt                      14
+ 6   Miara kalkulowana MDX (w kostce jest 52 miary kalkulowane)         + 1
+ 7   Terminowosc: oddanie wczesniej niz 5 dni przed egzaminem           + 1
      (projekt oddany 27.12.2026 - termin ostateczny 8 zjazd)
 ---  ---------------------------------------------------------------   ------
-     RAZEM OCZEKIWANE PUNKTY:                                         24
+     RAZEM OCZEKIWANE PUNKTY:                                            24
 
-Podzial punktow w zespole: 50% / 50% (2 osoby) = po 12 pkt; przy skali A
-(3 pkt = dst, 4 pkt = db, 5 pkt = BDB) 12 pkt to ocena 5 (BDB).
 
-Dodatkowo (punkty uznaniowe - do decyzji prowadzacego):
- - tematyka: siec stacji paliw (paliwa, sklep, myjnia, zbiorniki, ceny dnia,
-   konkurencja, pogoda, awarie urzadzen, program lojalnosciowy, jakosc obslugi),
- - rozwiazania dodatkowe: 52 miary kalkulowane MDX (m.in. time intelligence
-   PARALLELPERIOD / PERIODSTODATE / LASTPERIODS, wskazniki konca okresu bez
-   miar semi-additive), 4 KPI, 3 zbiory nazwane, ETL z dziennikiem i
-   orkiestratorem (25 krokow, idempotentny), 4 role z zabezpieczeniem na
-   poziomie wymiaru (AllowedSet + EnableVisualTotals) i komorek, raport Excel
-   z 14 arkuszami (15 tabel przestawnych + 15 wykresow) podlaczonych
-   bezposrednio do kostki SSAS.
+2. PLANOWANY PRZYDZIAŁ PUNKTÓW
 
-Zastosowana technologia analityczna (dokladnie JEDNA, zgodnie z wymaganiami):
-   SSAS Multidimensional (zapytania MDX) - instancja localhost\SQL2025SETAB.
-   Raport Excel korzysta WYLACZNIE z kostki SSAS jako klient (brak modelu
-   Power Pivot w skoroszycie - zgodnie z wymogiem jednej technologii).
+Dominik Markiewicz - hurtownia, ETL, wymiary, 50% (12pkt)
+Marcin Nisio - kostka SSAS, MDX, raport, 50% (12pkt)
 
--------------------------------------------------------------------------------
-2. LISTA OSÓB W PROJEKCIE Z PLANOWANYM PRZYDZIAŁEM PUNKTÓW
--------------------------------------------------------------------------------
-
-<<UZUPELNIJ: imiona i nazwiska czlonkow zespolu - ponizsze wiersze to szablon>>
-
-Lp.  Imie i nazwisko            Planowany przydzial punktow    Zakres prac
----  -------------------------   ----------------------------   -------------------------
- 1   <<IMIE NAZWISKO>>                      50%                hurtownia, ETL, wymiary
- 2   <<IMIE NAZWISKO>>                      50%                kostka SSAS, MDX, raport
----  -------------------------   ----------------------------   -------------------------
-     RAZEM                                 100%
-
--------------------------------------------------------------------------------
 3. WYBRANY ALGORYTM OCENIANIA
--------------------------------------------------------------------------------
 
-Wybrana skala: SKALA A (3 pkt = dst, 4 pkt = db, 5 pkt = BDB).
+SKALA A 
 
-Przypomnienie skal z tresci zadania (obowiazuje caly zespol):
-  Skala A: 3 pkt = dst,  4 pkt = db,  5 pkt = BDB
-  Skala B: 1 pkt = dst,  2-3 pkt = dst+,  4-5 pkt = db,  6-7 pkt = db+,  9 pkt = BDB
-  Skala C (osoby w wiecej niz jednym projekcie): 3 pkt = dst, 5 pkt = db, 9 pkt = BDB
-
-Przy 24 oczekiwanych punktach zespol osiaga ocene BDB w kazdej ze skal.
-
--------------------------------------------------------------------------------
 4. OPIS POCHODZENIA DANYCH
-   (max 1 strona A4, Times New Roman 12 - ponizej miesci sie na 1 stronie)
--------------------------------------------------------------------------------
 
-Dane pochodza z systemu sprzedazowego "PetroNet" - hipotetycznej sieci 24 stacji
-paliw dzialajacej w 5 regionach (Polnoc, Poludnie, Wschod, Zachod, Centrum),
-w 11 wojewodztwach, w latach 2023-2025. System zrodlowy (baza ZrodloPaliwa)
-odwzorowuje typowe dokumenty operacyjne: transakcje sprzedazy paliw (853 tys.
-wierszy), pozycje paragonow sklepowych (ok. 1,1 mln), zlecenia uslug myjni i
-serwisu (ok. 200 tys.), dokumenty dostaw WZ (48 tys.), dzienne odczyty
-telemetryczne stanow zbiornikow (132 tys.) oraz dzienny cennik paliw z ceną
-glownego konkurenta (158 tys. wierszy). Slowniki obejmuja 24 stacje, 36
-produktow (6 paliw, 24 artykuly sklepowe, 6 uslug), 12 dostawcow, 144
-pracownikow, 3001 klientow (w tym klient anonimowy), 24 godziny doby, 9 metod
-platnosci, 30 profili pogodowych, 18 promocji, 206 urzadzen stacyjnych i 24
-glownych konkurentow (po jednym na stacje).
+Dane pochodzą z systemu sprzedażowego "PetroNet" – hipotetycznej sieci 24 stacji 
+paliw działającej w 5 regionach (Północ, Południe, Wschód, Zachód, Centrum), w 
+11 województwach, w latach 2023–2025. System źródłowy (baza ZrodloPaliwa) 
+odwzorowuje typowe dokumenty operacyjne: transakcje sprzedaży paliw (853 tys. wierszy)
+, pozycje paragonów sklepowych (ok. 1,1 mln), zlecenia usług myjni i serwisu 
+(ok. 200 tys.), dokumenty dostaw WZ (48 tys.), dzienne odczyty telemetryczne 
+stanów zbiorników (132 tys.) oraz dzienny cennik paliw z ceną głównego konkurenta 
+(158 tys. wierszy). Słowniki obejmują 24 stacje, 36 produktów (6 paliw, 24 artykuły 
+sklepowe, 6 usług), 12 dostawców, 144 pracowników, 3001 klientów (w tym klient 
+anonimowy), 24 godziny doby, 9 metod płatności, 30 profili pogodowych, 18 
+promocji, 206 urządzeń stacyjnych i 24 głównych konkurentów (po jednym na stację).
 
-Uzupelnieniem systemu sa tabele analityczne sieci: budzet/plan sprzedazy
-(miesiac x stacja x produkt), koszty operacyjne (miesiac x stacja x kategoria),
-straty inwentaryzacyjne, program lojalnosciowy, awarie serwisowe oraz opinie i
-reklamacje klientow (NPS).
+Uzupełnieniem systemu są tabele analityczne sieci: budżet/plan sprzedaży 
+(miesiąc x stacja x produkt), koszty operacyjne (miesiąc x stacja x kategoria), 
+straty inwentaryzacyjne, program lojalnościowy, awarie serwisowe oraz opinie i 
+reklamacje klientów (NPS).
 
-Poniewaz dane rzeczywiste sieci paliwowej sa chronione tajemnica handlowa, dane
-zostaly wygenerowane syntetycznie skryptem 02_skrypt_zrodla_danych.txt wedlug
-rozkładow odwzorowujacych realia rynku: liczby transakcji zalezne od klasy
-stacji (A/B/C) i typu (autostradowa, tranzytowa, miejska, podmiejska),
-sezonowosci miesiecznej i ruchu weekendowego, cen paliw z trendem inflacyjnym
-i marz zroznicowanych wg typu paliwa (ON 6,8%, PB95 7,0%, PB98 9,5%, LPG 12%),
-losowaniem typu paliwa, klienta (52% transakcji anonimowych), pracownika,
-godziny (szczyty 7-9 i 16-18), metody platnosci (gotowka, karty, flota, BLIK,
-aplikacja) oraz rabatow dla klientow B2B. Kazda transakcja w 25% przypadkow
-korzysta z aktywnej promocji (w pozostalych - pozycja "Brak promocji").
-Pogoda jest losowana dla kazdej stacji i doby z puli profili sezonowych:
-sloneczne dni zwiekszaja sprzedaz myjni i sklepu, a mroz, deszcz i snieg
-zwiekszaja liczbe awarii i obnizaja oceny w ankietach. Dzienne stany zbiornikow
-wyliczono bilansem ciaglym (stan dnia poprzedniego + dostawy - sprzedaz).
-Plan sprzedazy powstal z realnej sprzedazy miesiecznej z odchyleniem 0,92-1,08,
-koszty operacyjne - z klasy stacji (A: 32 tys. zl/mies., B: 20 tys., C: 13 tys.)
-z sezonowa energia elektryczna i roczna inflacja 4%/8%. Dzieki temu dane sa w
-pelni spojne (klucze obce, zgodnosc faktow z cennikiem) i pozwalaja na
-wiarygodna analize wskaznikow w hurtowni i kostce OLAP.
+Ponieważ dane rzeczywistych sieci paliwowych są chronione tajemnicą handlową, 
+dane zostały wygenerowane syntetycznie skryptem 02_skrypt_zrodla_danych.txt 
+według rozkładów odwzorowujących realia rynku: liczby transakcji zależne od 
+klasy stacji (A/B/C) i typu (autostradowa, tranzytowa, miejska, podmiejska), 
+sezonowości miesięcznej i ruchu weekendowego, cen paliw z trendem inflacyjnym 
+i marż zróżnicowanych wg typu paliwa (ON 6,8%, PB95 7,0%, PB98 9,5%, LPG 12%), 
+losowaniem typu paliwa, klienta (52% transakcji anonimowych), pracownika, godziny 
+(szczyty 7–9 i 16–18), metody płatności (gotówka, karty, flota, BLIK, aplikacja) 
+oraz rabatów dla klientów B2B. Każda transakcja w 25% przypadków korzysta z aktywnej
+ promocji (w pozostałych – pozycja "Brak promocji"). Pogoda jest losowana 
+dla każdej stacji i doby z puli profili sezonowych: słoneczne dni zwiększają 
+sprzedaż myjni i sklepu, a mróz, deszcz i śnieg zwiększają liczbę awarii i 
+obniżają oceny w ankietach. Dzienne stany zbiorników wyliczono bilansem ciągłym
+ (stan dnia poprzedniego + dostawy – sprzedaż). Plan sprzedaży powstał z realnej 
+sprzedaży miesięcznej z odchyleniem 0,92–1,08, koszty operacyjne – z klasy stacji 
+(A: 32 tys. zł/mies., B: 20 tys., C: 13 tys.) z sezonową energią elektryczną i 
+roczną inflacją 4%/8%. Dzięki temu dane są w pełni spójne (klucze obce, zgodność 
+faktów z cennikiem) i pozwalają na wiarygodną analizę wskaźników w hurtowni i kostce OLAP.
 
-Losowanie w generatorze oparto na skrocie MD5 klucza wiersza (funkcja dbo.fnRnd),
-poniewaz funkcja CHECKSUM() w SQL Serverze ma zdegenerowane dolne bity i dawala
-niepoprawne rozklady (np. tylko 3 z 24 produktow w sprzedazy sklepowej).
+Losowanie w generatorze oparto na skrócie MD5 klucza wiersza (funkcja dbo.fnRnd),
+ ponieważ funkcja CHECKSUM() w SQL Serverze ma zdegenerowane dolne bity i dawała 
+niepoprawne rozkłady (np. tylko 3 z 24 produktów w sprzedaży sklepowej).
 
--------------------------------------------------------------------------------
 5. OPIS HURTOWNI
--------------------------------------------------------------------------------
 
-Baza: HurtowniaPaliwa (SQL Server). Uklad: GWIAZDA - 13 wymiarow (12 wymiarow
-analitycznych + 1 wymiar techniczny kategorii kosztu), 12 tabel faktow.
-Klucze wymiarow sa sztuczne (surrogate key, INT IDENTITY), a kazda tabela faktu
-zawiera klucze obce do wymiarow oraz miary (liczby). Wymiar czasu ma klucz
+Baza: HurtowniaPaliwa (SQL Server). Układ: GWIAZDA - 13 wymiarów (12 wymiarów
+analitycznych + 1 wymiar techniczny kategorii kosztu), 12 tabel faktów.
+Klucze wymiarów są sztuczne (surrogate key, INT IDENTITY), a każda tabela faktu
+zawiera klucze obce do wymiarów oraz miary (liczby). Wymiar czasu ma klucz
 inteligentny DataID w formacie yyyymmdd (INT).
 
-5.1. NAZWY FAKTOW (tabele faktow) i ich ziarno
+5.1. NAZWY FAKTÓW (tabele faktów) i ich ziarno
 
  1) FactSprzedazPaliw    - ziarno: jedna pozycja sprzedazy paliwa (transakcja tankowania)
       miary: IloscLitrow, CenaJednostkowa, WartoscNetto, WartoscBrutto,
@@ -174,43 +123,9 @@ inteligentny DataID w formacie yyyymmdd (INT).
       miary: OcenaObslugi, OcenaCzystosci, WynikNPS, CzasRozpatrzeniaMin,
              KwotaRekompensatyNetto, LiczbaZgloszen         (6 miar)
 
-Liczba wierszy w hurtowni (po ladowaniu ETL - skrypt 03):
-  wymiary (wartosci deterministyczne):
-     DimData                    1 096
-     DimStacja                     24
-     DimProdukt                    36
-     DimDostawca                   12
-     DimKlient                  3 001
-     DimPracownik                 144
-     DimCzasDnia                   24
-     DimPlatnosc                    9
-     DimPogoda                     30
-     DimPromocja                   18
-     DimUrzadzenie                206
-     DimKonkurent                  25
-     DimKategoriaKosztu             7
-  fakty (wartosci deterministyczne / wygenerowane; * - zalezy od losowania):
-     FactSprzedazPaliw        853 466
-     FactSprzedazSklepu     ok. 1 110 000 *
-     FactUslugi             ok. 200 000 *
-     FactDostawy               48 432
-     FactStanyZbiornikow      131 520
-     FactCenyDnia             157 824
-     FactBudzetPlan            31 104
-     FactProgramLojalnosciowy ok. 150 000 *
-     FactAwarieSerwis        ok. 4 500 *
-     FactKosztyOperacyjne       6 048
-     FactStratyInwentaryzacja ok. 12 400 *
-     FactOpinieReklamacje    ok. 20 500 *
-
-Uwaga: wartosci oznaczone * pochodza z generatora losowego (dbo.fnRnd - MD5).
-Po uruchomieniu skryptow 01-03 nalezy potwierdzic dokladne liczby zapytaniem
-kontrolnym z konca skryptu 03_skrypt_etl.txt (sekcja 17).
-
 5.2. NAZWY ATRYBUTÓW WYMIARÓW (13 wymiarow)
 
- DimData (wymiar czasu) - 20 kolumn (14 atrybutow w kostce):
-   DataID (klucz), Data, Dzien, Miesiac, NazwaMiesiaca, Kwartal, Polrocze,
+ DimData (wymiar czasu) - DataID (klucz), Data, Dzien, Miesiac, NazwaMiesiaca, Kwartal, Polrocze,
    Rok, TydzienRoku, DzienTygodnia, NazwaDniaTygodnia, CzyWeekend, CzySwieto,
    RokKwartal*, NazwaKwartalu*, RokPolrocze* (PERSISTED, np. 20251),
    NazwaPolrocza*, RokMiesiac*, NazwaRokMiesiac*, RokTydzien*, NazwaTygodnia*
@@ -276,8 +191,8 @@ kontrolnym z konca skryptu 03_skrypt_etl.txt (sekcja 17).
    KategoriaKosztuID (klucz), KategoriaKosztu, GrupaKosztu, UdzialProc,
    CzyKosztStaly, Opis
 
- Kazdy z 12 wymiarow analitycznych spelnia wymog min. 9 atrybutow i min. 1
- hierarchii (wymiar techniczny DimKategoriaKosztu ma 5 atrybutow i 1 hierarchie).
+ Każdy z 12 wymiarów analitycznych spełnia wymóg min. 9 atrybutów i min. 1
+ hierarchii (wymiar techniczny DimKategoriaKosztu ma 5 atrybutów i 1 hierarchie).
  Hierarchie opisano w pkt 7.3.
 
 5.3. KLUCZE ŁĄCZĄCE (relacje fakt -> wymiar, klucze obce)
@@ -307,177 +222,154 @@ kontrolnym z konca skryptu 03_skrypt_etl.txt (sekcja 17).
 
  Dodatkowo w warstwie ETL klucze biznesowe (KodStacji, KodProduktu, KodKlienta,
  KodPracownika, KodDostawcy, Godzina, KodPlatnosci, KodPogody, KodPromocji,
- KodUrzadzenia, KodKonkurenta, KategoriaKosztu) sluza do mapowania rekordow
- zrodla na klucze sztuczne wymiarow. Klucze zlozone ziarna (np. DataID +
- StacjaID + ProduktID w FactBudzetPlan) maja zadeklarowane ograniczenia UNIQUE,
- co gwarantuje idempotentnosc ladowania.
+ KodUrzadzenia, KodKonkurenta, KategoriaKosztu) służą do mapowania rekordów
+ źródła na klucze sztuczne wymiarów. Klucze złożone ziarna (np. DataID +
+ StacjaID + ProduktID w FactBudzetPlan) mają zadeklarowane ograniczenia UNIQUE,
+ co gwarantuje idempotentność ładowania.
 
-5.4. UKŁAD PŁATKA ŚNIEGU - NIE ZASTOSOWANO (gwiazda)
-
- Zastosowano uklad gwiazdy. Wszystkie wymiary sa zdenormalizowane: kazdy wymiar
- jest jedna tabela wypelniana bezposrednio z systemu zrodlowego (denormalizacja
- na etapie ETL - np. w DimPracownik atrybuty Region, Miasto, NazwaStacji sa
- dopisane ze slownika stacji, w DimUrzadzenie dopisano NazwaStacji i Region,
- w DimData nazwy miesiaca/dnia tygodnia sa wyliczane). Uzasadnienie:
- (1) krotsze sciezki zlaczen i prostsze zapytania MDX/SQL,
- (2) mniej zlaczen przy przetwarzaniu kostki i lepsze planowanie zapytan,
- (3) rozmiary wymiarow sa male (7-3001 wierszy), wiec redundancja danych nie ma
- praktycznego znaczenia,
- (4) zmiany slownikow sa niewielkie i obslugiwane przez MERGE (SCD typ 1).
-
--------------------------------------------------------------------------------
 6. OPIS ŁADOWANIA DANYCH DO HURTOWNI
--------------------------------------------------------------------------------
 
-Ladowanie realizuje skrypt 03_skrypt_etl.txt (procedury w schemacie etl bazy
-HurtowniaPaliwa). Zrodlem jest baza ZrodloPaliwa (skrypt 02). Proces uruchamia
+Ładowanie realizuje skrypt 03_skrypt_etl.txt (procedury w schemacie etl bazy
+HurtowniaPaliwa). Źródłem jest baza ZrodloPaliwa (skrypt 02). Proces uruchamia
 procedura etl.UruchomEtl.
 
-Kroki ETL (kolejnosc wymuszona przez klucze obce - najpierw 13 wymiarow,
-potem 12 tabel faktow):
+Kroki ETL (kolejność wymuszona przez klucze obce - najpierw 13 wymiarów,
+potem 12 tabel faktów):
  1. etl.LoadDimData       - generuje wymiar czasu dla zakresu dat z tabeli
                             ZrodloPaliwa.dbo.Konfiguracja (2023-01-01..2025-12-31,
-                            1096 dni); nazwy miesiecy/dni po polsku, CzyWeekend,
-                            CzySwieto (swieta stale + Wielkanoc, Poniedzialek
-                            Wielkanocny, Zielone Swiatki, Boze Cialo - funkcja
+                            1096 dni); nazwy miesięcy/dni po polsku, CzyWeekend,
+                            CzySwieto (święta stałe + Wielkanoc, Poniedziałek
+                            Wielkanocny, Zielone świątki, Boże Ciało - funkcja
                             etl.fnWielkanoc). Kolumny RokPolrocze / RokKwartal /
-                            RokMiesiac / RokTydzien sa wyliczane PERSISTED.
- 2. etl.LoadDimStacja     - MERGE (SCD typ 1) po KodStacji
- 3. etl.LoadDimProdukt    - MERGE po KodProduktu
- 4. etl.LoadDimDostawca   - MERGE po KodDostawcy
- 5. etl.LoadDimKlient     - MERGE po KodKlienta
+                            RokMiesiac / RokTydzien są wyliczane PERSISTED;
+ 2. etl.LoadDimStacja     - MERGE (SCD typ 1) po KodStacji;
+ 3. etl.LoadDimProdukt    - MERGE po KodProduktu;
+ 4. etl.LoadDimDostawca   - MERGE po KodDostawcy;
+ 5. etl.LoadDimKlient     - MERGE po KodKlienta;
  6. etl.LoadDimPracownik  - MERGE po KodPracownika (region/miasto/nazwa stacji
-                            dolaczane ze slownika stacji - wymiar splaszczony)
- 7. etl.LoadDimCzasDnia   - MERGE po Godzina (24 wiersze)
- 8. etl.LoadDimPlatnosc   - MERGE po KodPlatnosci
- 9. etl.LoadDimPogoda     - MERGE po KodPogody
-10. etl.LoadDimPromocja   - MERGE po KodPromocji
-11. etl.LoadDimUrzadzenie - MERGE po KodUrzadzenia (nazwa stacji i region ze slownika)
-12. etl.LoadDimKonkurent  - MERGE po KodKonkurencie
-13. etl.LoadDimKategoriaKosztu - MERGE po nazwie kategorii kosztu
+                            dołączane ze slownika stacji - wymiar spłaszczony);
+ 7. etl.LoadDimCzasDnia   - MERGE po Godzina (24 wiersze);
+ 8. etl.LoadDimPlatnosc   - MERGE po KodPlatnosci;
+ 9. etl.LoadDimPogoda     - MERGE po KodPogody;
+10. etl.LoadDimPromocja   - MERGE po KodPromocji;
+11. etl.LoadDimUrzadzenie - MERGE po KodUrzadzenia (nazwa stacji i region ze słownika);
+12. etl.LoadDimKonkurent  - MERGE po KodKonkurencie;
+13. etl.LoadDimKategoriaKosztu - MERGE po nazwie kategorii kosztu;
 14. etl.LoadFactSprzedazPaliw  - wstawianie przyrostowe (WHERE NOT EXISTS po
                             NrTransakcji); WartoscNetto = Ilosc*Cena - Rabat,
                             WartoscBrutto = WartoscNetto*(1+StawkaVAT/100),
                             KosztZakupu = Ilosc * CenaZakupuNetto z CennikDnia;
                             wymiary nowe: CzasDnia (Godzina), Platnosc
                             (KodPlatnosci), Promocja (KodPromocji), Urzadzenie
-                            (KodUrzadzenia)
-15. etl.LoadFactSprzedazSklepu - analogicznie (koszt = IloscSztuk * KosztNetto)
-16. etl.LoadFactUslugi    - analogicznie + PogodaID (KodPogody dnia i stacji)
-17. etl.LoadFactDostawy   - WartoscDostawyNetto = Ilosc * CenaZakupuJedn
-18. etl.LoadFactStanyZbiornikow - NOT EXISTS po (DataID, StacjaID, ProduktID)
+                            (KodUrzadzenia);
+15. etl.LoadFactSprzedazSklepu - analogicznie (koszt = IloscSztuk * KosztNetto);
+16. etl.LoadFactUslugi    - analogicznie + PogodaID (KodPogody dnia i stacji);
+17. etl.LoadFactDostawy   - WartoscDostawyNetto = Ilosc * CenaZakupuJedn;
+18. etl.LoadFactStanyZbiornikow - NOT EXISTS po (DataID, StacjaID, ProduktID);
 19. etl.LoadFactCenyDnia  - NOT EXISTS po (DataID, StacjaID, ProduktID) +
-                            KonkurentID (glowny konkurent stacji)
+                            KonkurentID (glowny konkurent stacji);
 20. etl.LoadFactBudzetPlan - NOT EXISTS po (DataID, StacjaID, ProduktID);
-                            PlanMarza = PlanWartoscNetto - PlanKoszt
-21. etl.LoadFactProgramLojalnosciowy - NOT EXISTS po NrOperacji
-22. etl.LoadFactAwarieSerwis - NOT EXISTS po NrZgloszenia
+                            PlanMarza = PlanWartoscNetto - PlanKoszt;
+21. etl.LoadFactProgramLojalnosciowy - NOT EXISTS po NrOperacji;
+22. etl.LoadFactAwarieSerwis - NOT EXISTS po NrZgloszenia;
 23. etl.LoadFactKosztyOperacyjne - NOT EXISTS po (DataID, StacjaID,
-                            KategoriaKosztu); KwotaBrutto = KwotaNetto * 1,23
-24. etl.LoadFactStratyInwentaryzacja - NOT EXISTS po (DataID, StacjaID, ProduktID)
-25. etl.LoadFactOpinieReklamacje - NOT EXISTS po NrZgloszenia
+                            KategoriaKosztu); KwotaBrutto = KwotaNetto * 1,23;
+24. etl.LoadFactStratyInwentaryzacja - NOT EXISTS po (DataID, StacjaID, ProduktID);
+25. etl.LoadFactOpinieReklamacje - NOT EXISTS po NrZgloszenia;
 
-Cechy rozwiazania:
- - kazdy krok jest zapisywany w tabeli etl.EtlLog (Krok, StartTime, EndTime,
-   Wiersze, Status, Komunikat); blad kroku przerywa proces (TRY/CATCH + THROW),
- - ladowanie jest idempotentne (MERGE dla wymiarow, NOT EXISTS dla faktow) -
+Cechy rozwiązania:
+ - każdy krok jest zapisywany w tabeli etl.EtlLog (Krok, StartTime, EndTime,
+   Wiersze, Status, Komunikat); błąd kroku przerywa proces (TRY/CATCH + THROW),
+ - ładowanie jest idempotentne (MERGE dla wymiarów, NOT EXISTS dla faktów) -
    ponowne uruchomienie EXEC etl.UruchomEtl wstawia 0 wierszy,
- - mapowanie kluczy: zrodlo -> klucz biznesowy -> klucz sztuczny wymiaru,
- - wymiary: SCD typ 1 (nadpisywanie atrybutow bez historii),
- - pelne odtworzenie od zera skryptami 01 -> 02 -> 03.
+ - mapowanie kluczy: źródło -> klucz biznesowy -> klucz sztuczny wymiaru,
+ - wymiary: SCD typ 1 (nadpisywanie atrybutów bez historii),
+ - pełne odtworzenie od zera skryptami 01 -> 02 -> 03.
 
-Czasy ladowania (pomiar referencyjny z wersji 6F+6D; po rozszerzeniu do 12F+12D
-czasy nalezy zmierzyc ponownie i wpisac w miejsce ponizszych):
- 02 (generator) ok. 100-170 s, 03 (ETL) ok. 75-120 s, 04 (kostka) ok. 20-60 s,
- 09 (kopie zapasowe) ok. 10-25 s. Wersja rozszerzona generuje dodatkowo ok.
- 200 tys. wierszy faktow analitycznych (lojalnosc, awarie, opinie, straty).
-
--------------------------------------------------------------------------------
 7. OPIS WYBRANEGO ROZWIĄZANIA ANALITYCZNEGO - SSAS MULTIDIMENSIONAL (MDX)
--------------------------------------------------------------------------------
 
-Baza uslug analitycznych: KostkaPaliwa na instancji localhost\SQL2025SETAB
+Baza usług analitycznych: KostkaPaliwa na instancji localhost\SQL2025SETAB
 (tryb Multidimensional). Utworzona skryptem 04_skrypt_kostki_SSAS.txt (PowerShell
-+ AMO; instancja jest parametrem -Instancja, domyslnie localhost\SQL2025SETAB).
-Zrodlo danych: baza HurtowniaPaliwa (provider MSOLEDBSQL, impersonacja konta
-uslugi SSAS - NT Service\MSOLAP$SQL2025SETAB, ktoremu nadano db_datareader
++ AMO; instancja jest parametrem -Instancja, domyślnie localhost\SQL2025SETAB).
+Źródło danych: baza HurtowniaPaliwa (provider MSOLEDBSQL, podszywanie się pod konto usługi SSAS 
+- NT Service\MSOLAP$SQL2025SETAB, któremu nadano db_datareader
 skryptem 08_wymagania_wstepne.txt). Widok danych: DSV_HurtowniaPaliwa (25 tabel,
-klucze glowne + 67 relacji kluczy obcych fakt->wymiar). Kostka zawiera 13
-wymiarow, 12 grup miar, 76 miar bazowych, 52 miary kalkulowane MDX, 4 KPI
+klucze główne + 67 relacji kluczy obcych fakt->wymiar). Kostka zawiera 13
+wymiarów, 12 grup miar, 76 miar bazowych, 52 miary kalkulowane MDX, 4 KPI
 i 3 zbiory nazwane.
 
 7.1. GRUPY MIAR I MIARY BAZOWE (76 miar)
 
- Grupa miar "Sprzedaz Paliw" (tabela FactSprzedazPaliw):
-   Paliwa Liczba Transakcji (Count), Paliwa Ilosc Litrow (Sum),
-   Paliwa Wartosc Netto (Sum), Paliwa Wartosc Brutto (Sum),
-   Paliwa Koszt Zakupu (Sum), Paliwa Rabat (Sum)
+Grupa miar "Sprzedaż Paliw" (tabela FactSprzedazPaliw):
+Paliwa Liczba Transakcji (Count), Paliwa Ilość Litrów (Sum),
+Paliwa Wartość Netto (Sum), Paliwa Wartość Brutto (Sum),
+Paliwa Koszt Zakupu (Sum), Paliwa Rabat (Sum)
 
- Grupa miar "Sprzedaz Sklep" (tabela FactSprzedazSklepu):
-   Sklep Liczba Pozycji (Count), Sklep Ilosc Sztuk (Sum),
-   Sklep Wartosc Netto (Sum), Sklep Wartosc Brutto (Sum),
-   Sklep Koszt Towaru (Sum), Sklep Rabat (Sum)
+Grupa miar "Sprzedaż Sklep" (tabela FactSprzedazSklepu):
+Sklep Liczba Pozycji (Count), Sklep Ilość Sztuk (Sum),
+Sklep Wartość Netto (Sum), Sklep Wartość Brutto (Sum),
+Sklep Koszt Towaru (Sum), Sklep Rabat (Sum)
 
- Grupa miar "Uslugi" (tabela FactUslugi):
-   Uslugi Liczba Zlecen (Count), Uslugi Liczba Uslug (Sum), Uslugi Czas Min (Sum),
-   Uslugi Wartosc Netto (Sum), Uslugi Wartosc Brutto (Sum),
-   Uslugi Koszt Materialow (Sum), Uslugi Rabat (Sum)
+Grupa miar "Usługi" (tabela FactUslugi):
+Usługi Liczba Zleceń (Count), Usługi Liczba Usług (Sum), Usługi Czas Min (Sum),
+Usługi Wartość Netto (Sum), Usługi Wartość Brutto (Sum),
+Usługi Koszt Materiałów (Sum), Usługi Rabat (Sum)
 
- Grupa miar "Dostawy" (tabela FactDostawy):
-   Dostawy Liczba Dostaw (Count), Dostawy Ilosc (Sum),
-   Dostawy Wartosc Netto (Sum), Dostawy Koszt Transportu (Sum),
-   Dostawy Rabat (Sum), Dostawy Liczba Cystern (Sum)
+Grupa miar "Dostawy" (tabela FactDostawy):
+Dostawy Liczba Dostaw (Count), Dostawy Ilość (Sum),
+Dostawy Wartość Netto (Sum), Dostawy Koszt Transportu (Sum),
+Dostawy Rabat (Sum), Dostawy Liczba Cystern (Sum)
 
- Grupa miar "Stany Zbiornikow" (tabela FactStanyZbiornikow):
-   Stany Liczba Pomiarow (Count), Stany Stan Litrow (Sum),
-   Stany Pojemnosc Zbiornika (Max), Stany Pojemnosc Sum (Sum, ukryta),
-   Stany Sprzedaz Dnia (Sum), Stany Dostawa Dnia (Sum),
-   Stany Temperatura (Sum), Stany Liczba Dostaw Dnia (Sum)
-   Uwaga: wersja Standard nie obsluguje miar semi-additive (LastNonEmpty,
-   AverageOfChildren - tylko Enterprise), dlatego srednie, wskazniki migawkowe
-   i stan na koniec okresu zbudowano jako miary kalkulowane MDX.
+Grupa miar "Stany Zbiorników" (tabela FactStanyZbiornikow):
+Stany Liczba Pomiarów (Count), Stany Stan Litrów (Sum),
+Stany Pojemność Zbiornika (Max), Stany Pojemność Sum (Sum, ukryta),
+Stany Sprzedaż Dnia (Sum), Stany Dostawa Dnia (Sum),
+Stany Temperatura (Sum), Stany Liczba Dostaw Dnia (Sum)
+Uwaga: wersja Standard nie obsługuje miar semi-additive (LastNonEmpty,
+AverageOfChildren – tylko Enterprise), dlatego średnie, wskaźniki migawkowe
+i stan na koniec okresu zbudowano jako miary kalkulowane MDX.
 
- Grupa miar "Ceny Dnia" (tabela FactCenyDnia):
-   Ceny Liczba Pomiarow (Count), Ceny Sprzedazy Netto (Sum, ukryta),
-   Ceny Sprzedazy Brutto (Sum, ukryta), Ceny Zakupu Netto (Sum, ukryta),
-   Ceny Konkurencji Netto (Sum, ukryta), Ceny Liczba Zmian (Sum)
-   (sumy cen jednostkowych sa ukryte - nie sa addytywne; sluza jako licznik
-    w miarach kalkulowanych cena = suma / liczba pomiarow)
+Grupa miar "Ceny Dnia" (tabela FactCenyDnia):
+Ceny Liczba Pomiarów (Count), Ceny Sprzedaży Netto (Sum, ukryta),
+Ceny Sprzedaży Brutto (Sum, ukryta), Ceny Zakupu Netto (Sum, ukryta),
+Ceny Konkurencji Netto (Sum, ukryta), Ceny Liczba Zmian (Sum)
+(sumy cen jednostkowych są ukryte – nie są addytywne; służą jako licznik
+w miarach kalkulowanych cena = suma / liczba pomiarów)
 
- Grupa miar "Budzet Plan" (tabela FactBudzetPlan):
-   Budzet Liczba Pozycji (Count), Budzet Plan Ilosc (Sum),
-   Budzet Plan Wartosc Netto (Sum), Budzet Plan Koszt (Sum),
-   Budzet Plan Marza (Sum), Budzet Plan Liczba Dni (Max, ukryta)
+Grupa miar "Budżet Plan" (tabela FactBudzetPlan):
+Budżet Liczba Pozycji (Count), Budżet Plan Ilość (Sum),
+Budżet Plan Wartość Netto (Sum), Budżet Plan Koszt (Sum),
+Budżet Plan Marża (Sum), Budżet Plan Liczba Dni (Max, ukryta)
 
- Grupa miar "Program Lojalnosciowy" (tabela FactProgramLojalnosciowy):
-   Lojalnosc Liczba Transakcji (Count), Lojalnosc Liczba Operacji (Sum),
-   Lojalnosc Punkty Naliczone (Sum), Lojalnosc Punkty Wydane (Sum),
-   Lojalnosc Wartosc Nagrody Netto (Sum), Lojalnosc Koszt Nagrody Netto (Sum)
+Grupa miar "Program Lojalnościowy" (tabela FactProgramLojalnosciowy):
+Lojalność Liczba Transakcji (Count), Lojalność Liczba Operacji (Sum),
+Lojalność Punkty Naliczone (Sum), Lojalność Punkty Wydane (Sum),
+Lojalność Wartość Nagrody Netto (Sum), Lojalność Koszt Nagrody Netto (Sum)
 
- Grupa miar "Awarie Serwis" (tabela FactAwarieSerwis):
-   Awarie Liczba Zdarzen (Count), Awarie Liczba Awarii (Sum),
-   Awarie Czas Przestoju Min (Sum), Awarie Czas Reakcji Min (Sum),
-   Awarie Koszt Naprawy Netto (Sum), Awarie Szacowana Strata Netto (Sum)
+Grupa miar "Awarie Serwis" (tabela FactAwarieSerwis):
+Awarie Liczba Zdarzeń (Count), Awarie Liczba Awarii (Sum),
+Awarie Czas Przestoju Min (Sum), Awarie Czas Reakcji Min (Sum),
+Awarie Koszt Naprawy Netto (Sum), Awarie Szacowana Strata Netto (Sum)
 
- Grupa miar "Koszty Operacyjne" (tabela FactKosztyOperacyjne):
-   Koszty Liczba Pozycji (Count), Koszty Kwota Netto (Sum),
-   Koszty Kwota Brutto (Sum), Koszty Kwota Plan Netto (Sum),
-   Koszty Liczba Faktur (Sum), Koszty Liczba Jednostek (Sum)
+Grupa miar "Koszty Operacyjne" (tabela FactKosztyOperacyjne):
+Koszty Liczba Pozycji (Count), Koszty Kwota Netto (Sum),
+Koszty Kwota Brutto (Sum), Koszty Kwota Plan Netto (Sum),
+Koszty Liczba Faktur (Sum), Koszty Liczba Jednostek (Sum)
 
- Grupa miar "Straty Inwentaryzacja" (tabela FactStratyInwentaryzacja):
-   Straty Liczba Pozycji (Count), Straty Ilosc Ubytku (Sum),
-   Straty Wartosc Straty Netto (Sum), Straty Koszt Zakupu Straty (Sum),
-   Straty Wartosc Odzyskana Netto (Sum), Straty Liczba Zdarzen (Sum)
+Grupa miar "Straty Inwentaryzacja" (tabela FactStratyInwentaryzacja):
+Straty Liczba Pozycji (Count), Straty Ilość Ubytku (Sum),
+Straty Wartość Straty Netto (Sum), Straty Koszt Zakupu Straty (Sum),
+Straty Wartość Odzyskana Netto (Sum), Straty Liczba Zdarzeń (Sum)
 
- Grupa miar "Opinie Reklamacje" (tabela FactOpinieReklamacje):
-   Opinie Liczba Ankiet (Count), Opinie Ocena Obslugi (Sum, ukryta),
-   Opinie Ocena Czystosci (Sum, ukryta), Opinie Wynik NPS (Sum, ukryta),
-   Opinie Liczba Zgloszen (Sum), Opinie Czas Rozpatrzenia Min (Sum),
-   Opinie Kwota Rekompensaty Netto (Sum)
-   (oceny i NPS sa ukryte jako sumy - nie sa addytywne; sluza wylacznie jako
-    licznik srednich: srednia = suma ocen / liczba ankiet)
+Grupa miar "Opinie Reklamacje" (tabela FactOpinieReklamacje):
+Opinie Liczba Ankiet (Count), Opinie Ocena Obsługi (Sum, ukryta),
+Opinie Ocena Czystości (Sum, ukryta), Opinie Wynik NPS (Sum, ukryta),
+Opinie Liczba Zgłoszeń (Sum), Opinie Czas Rozpatrzenia Min (Sum),
+Opinie Kwota Rekompensaty Netto (Sum)
+(oceny i NPS są ukryte jako sumy – nie są addytywne; służą wyłącznie jako
+licznik średnich: średnia = suma ocen / liczba ankiet)
 
- Miary bazowe sa pogrupowane w foldery wyswietlania (DisplayFolder):
+ Miary bazowe są pogrupowane w foldery wywietlania (DisplayFolder):
  01 Paliwa, 02 Sklep, 03 Uslugi, 04 Dostawy, 05 Zbiorniki,
  06 Ceny i Konkurencja, 07 Budzet i Koszty, 08 Lojalnosc,
  09 Awarie i Straty, 10 Jakosc, 11 Ogolem i Zysk + folder KPI.
