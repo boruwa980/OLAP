@@ -9,7 +9,7 @@
    nie jest dostepna - skrypt wtedy tworzy kopie bez kompresji (fallback).
    ============================================================================ */
 
-DECLARE @Katalog NVARCHAR(400) = N'C:\Users\dominik\Desktop\OLAP\Projekt\backup\';   -- <<UZUPELNIJ: katalog na serwerze SQL (musi istniec)>>, MUSI konczyc sie znakiem '\'
+DECLARE @Katalog NVARCHAR(400) = N'C:\OLAP\Projekt\backup\';   -- <<UZUPELNIJ: katalog na serwerze SQL (musi istniec)>>, MUSI konczyc sie znakiem '\'
 DECLARE @PlikZrodlo NVARCHAR(500) = @Katalog + N'ZrodloPaliwa.bak';
 DECLARE @PlikHurtownia NVARCHAR(500) = @Katalog + N'HurtowniaPaliwa.bak';
 
