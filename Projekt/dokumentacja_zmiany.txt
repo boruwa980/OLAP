@@ -376,102 +376,900 @@ licznik średnich: średnia = suma ocen / liczba ankiet)
 
 7.2. MIARY KALKULOWANE MDX (52 miary, skrypt MDX w kostce)
 
-  Paliwa (folder 01 Paliwa):
-   1. [Paliwa Marza]                      = [Paliwa Wartosc Netto] - [Paliwa Koszt Zakupu]
-   2. [Paliwa Marza %]                    = [Paliwa Marza] / [Paliwa Wartosc Netto]
-   3. [Paliwa Srednia Cena za Litr]       = [Paliwa Wartosc Netto] / [Paliwa Ilosc Litrow]
-   4. [Paliwa Marza na Litr]              = [Paliwa Marza] / [Paliwa Ilosc Litrow]
-   5. [Paliwa Litry na Transakcje]        = [Paliwa Ilosc Litrow] / [Paliwa Liczba Transakcji]
-   6. [Paliwa Srednia Wartosc Transakcji] = [Paliwa Wartosc Netto] / [Paliwa Liczba Transakcji]
-   7. [Paliwa Wskaznik Rabatow %]         = [Paliwa Rabat] / ([Paliwa Wartosc Netto] + [Paliwa Rabat])
+Paliwa (folder 01 Paliwa):
+1. [Paliwa Marża]                      = [Paliwa Wartość Netto] - [Paliwa Koszt Zakupu]
+2. [Paliwa Marża %]                    = [Paliwa Marża] / [Paliwa Wartość Netto]
+3. [Paliwa Średnia Cena za Litr]       = [Paliwa Wartość Netto] / [Paliwa Ilość Litrów]
+4. [Paliwa Marża na Litr]              = [Paliwa Marża] / [Paliwa Ilość Litrów]
+5. [Paliwa Litry na Transakcję]        = [Paliwa Ilość Litrów] / [Paliwa Liczba Transakcji]
+6. [Paliwa Średnia Wartość Transakcji] = [Paliwa Wartość Netto] / [Paliwa Liczba Transakcji]
+7. [Paliwa Wskaźnik Rabatów %]         = [Paliwa Rabat] / ([Paliwa Wartość Netto] + [Paliwa Rabat])
   Sklep (folder 02 Sklep):
-   8. [Sklep Marza]                       = [Sklep Wartosc Netto] - [Sklep Koszt Towaru]
-   9. [Sklep Marza %]                     = [Sklep Marza] / [Sklep Wartosc Netto]
-  10. [Sklep Srednia Cena Sztuki]         = [Sklep Wartosc Netto] / [Sklep Ilosc Sztuk]
-  11. [Sklep Srednia Wartosc Pozycji]     = [Sklep Wartosc Netto] / [Sklep Liczba Pozycji]
+8. [Sklep Marża]                       = [Sklep Wartość Netto] - [Sklep Koszt Towaru]
+9. [Sklep Marża %]                     = [Sklep Marża] / [Sklep Wartość Netto]
+10. [Sklep Średnia Cena Sztuki]         = [Sklep Wartość Netto] / [Sklep Ilość Sztuk]
+11. [Sklep Średnia Wartość Pozycji]     = [Sklep Wartość Netto] / [Sklep Liczba Pozycji]
       (poprawka: mianownikiem jest liczba pozycji paragonu, a nie liczba sztuk;
-       nazwa [Sklep Srednia Cena Sztuki] to dawna "Srednia Wartosc Pozycji")
+       nazwa [Sklep Średnia Cena Sztuki] to dawna "Średnia Wartość Pozycji")
   Usługi (folder 03 Usługi):
-  12. [Uslugi Marza]                      = [Uslugi Wartosc Netto] - [Uslugi Koszt Materialow]
-  13. [Uslugi Marza %]                    = [Uslugi Marza] / [Uslugi Wartosc Netto]
-  14. [Uslugi Sredni Czas Min]            = [Uslugi Czas Min] / [Uslugi Liczba Zlecen]
-  15. [Uslugi Srednia Wartosc Zlecenia]   = [Uslugi Wartosc Netto] / [Uslugi Liczba Zlecen]
+12. [Usługi Marża]                      = [Usługi Wartość Netto] - [Usługi Koszt Materiałów]
+13. [Usługi Marża %]                    = [Usługi Marża] / [Usługi Wartość Netto]
+14. [Usługi Średni Czas Min]            = [Usługi Czas Min] / [Usługi Liczba Zleceń]
+15. [Usługi Średnia Wartość Zlecenia]   = [Usługi Wartość Netto] / [Usługi Liczba Zleceń]
   Dostawy (folder 04 Dostawy):
-  16. [Dostawy Transport % Wartosci]      = [Dostawy Koszt Transportu] / [Dostawy Wartosc Netto]
-  17. [Dostawy Koszt Transportu na Litr]  = [Dostawy Koszt Transportu] / [Dostawy Ilosc]
+16. [Dostawy Transport % Wartości]      = [Dostawy Koszt Transportu] / [Dostawy Wartość Netto]
+17. [Dostawy Koszt Transportu na Litr]  = [Dostawy Koszt Transportu] / [Dostawy Ilość]
   Ogółem i zysk (folder 11 Ogółem i Zysk):
-  18. [Sprzedaz Netto Ogolem]             = [Paliwa Wartosc Netto] + [Sklep Wartosc Netto]
-                                            + [Uslugi Wartosc Netto]
-  19. [Marza Ogolem]                      = [Paliwa Marza] + [Sklep Marza] + [Uslugi Marza]
-  20. [Marza Ogolem %]                    = [Marza Ogolem] / [Sprzedaz Netto Ogolem]
-  21. [Udzial Paliw w Sprzedazy %]        = [Paliwa Wartosc Netto] / [Sprzedaz Netto Ogolem]
-  22. [Dynamika Sprzedazy R/R %]          = ([Sprzedaz Netto Ogolem]
-                                             - (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1,
-                                                [Data].[Kalendarz].CurrentMember), [Sprzedaz Netto Ogolem]))
-                                             / (PARALLELPERIOD(...), [Sprzedaz Netto Ogolem])
-  23. [Sprzedaz YTD]                      = AGGREGATE(PERIODSTODATE([Data].[Kalendarz].[Rok],
-                                                [Data].[Kalendarz].CurrentMember), [Sprzedaz Netto Ogolem])
-  24. [Sprzedaz Srednia Kroczaca 7D]      = AVG(LASTPERIODS(7, [Data].[Kalendarz].CurrentMember),
-                                                [Sprzedaz Netto Ogolem])
-  25. [Udzial w Regionie lub Miescie %]   = [Sprzedaz Netto Ogolem] /
+18. [Sprzedaż Netto Ogółem]             = [Paliwa Wartość Netto] + [Sklep Wartość Netto]
+                                            + [Usługi Wartość Netto]
+19. [Marża Ogółem]                      = [Paliwa Marża] + [Sklep Marża] + [Usługi Marża]
+20. [Marża Ogółem %]                    = [Marża Ogółem] / [Sprzedaż Netto Ogółem]
+21. [Udział Paliw w Sprzedaży %]        = [Paliwa Wartość Netto] / [Sprzedaż Netto Ogółem]
+22. [Dynamika Sprzedaży R/R %]          = ([Sprzedaż Netto Ogółem]
+- (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1,
+                                                [Data].[Kalendarz].CurrentMember), [Sprzedaż Netto Ogółem]))
+                                             / (PARALLELPERIOD(...), [Sprzedaż Netto Ogółem])
+23. [Sprzedaż YTD]                      = AGGREGATE(PERIODSTODATE([Data].[Kalendarz].[Rok],
+                                                [Data].[Kalendarz].CurrentMember), [Sprzedaż Netto Ogółem])
+24. [Sprzedaż Średnia Krocząca 7D]      = AVG(LASTPERIODS(7, [Data].[Kalendarz].CurrentMember),
+                                                [Sprzedaż Netto Ogółem])
+25. [Udział w Regionie lub Mieście %]   = [Sprzedaż Netto Ogółem] /
                                             ([Stacja].[Geograficzna].CurrentMember.Parent,
-                                             [Sprzedaz Netto Ogolem])
+                                             [Sprzedaż Netto Ogółem])
                                              (poziom All zwraca NULL)
-  26. [Zysk Operacyjny EBITDA]            = [Marza Ogolem] - [Koszty Kwota Netto]
-  27. [Rentownosc Operacyjna %]           = [Zysk Operacyjny EBITDA] / [Sprzedaz Netto Ogolem]
+26. [Zysk Operacyjny EBITDA]            = [Marża Ogółem] - [Koszty Kwota Netto]
+27. [Rentowność Operacyjna %]           = [Zysk Operacyjny EBITDA] / [Sprzedaż Netto Ogółem]
   Zbiorniki (folder 05 Zbiorniki):
-  28. [Stany Sredni Stan Litrow]          = [Stany Stan Litrow] / [Stany Liczba Pomiarow]
-  29. [Stany Temperatura Srednia]         = [Stany Temperatura] / [Stany Liczba Pomiarow]
-  30. [Stany Stan Na Koniec Okresu]       = SUM(TAIL(NONEMPTY(DESCENDANTS([Data].[Kalendarz].CurrentMember,
+28. [Stany Średni Stan Litrów]          = [Stany Stan Litrów] / [Stany Liczba Pomiarów]
+29. [Stany Temperatura Średnia]         = [Stany Temperatura] / [Stany Liczba Pomiarów]
+30. [Stany Stan Na Koniec Okresu]       = SUM(TAIL(NONEMPTY(DESCENDANTS([Data].[Kalendarz].CurrentMember,
                                                 [Data].[Kalendarz].[Data]), [Stany Stan Litrow]), 1),
                                                 [Stany Stan Litrow])
-  31. [Stany Pojemnosc Na Koniec Okresu]  = analogicznie na mierze [Stany Pojemnosc Sum]
-  32. [Stany Zapelnienie Sieci %]         = [Stany Stan Na Koniec Okresu]
-                                            / [Stany Pojemnosc Na Koniec Okresu]
-  33. [Stany Zapelnienie %]               = [Stany Zapelnienie Sieci %]
+31. [Stany Pojemność Na Koniec Okresu]  = analogicznie na mierze [Stany Pojemność Sum]
+32. [Stany Zapełnienie Sieci %]         = [Stany Stan Na Koniec Okresu]
+                                            / [Stany Pojemność Na Koniec Okresu]
+33. [Stany Zapełnienie %]               = [Stany Zapełnienie Sieci %]
       (poprawka błędu: poprzednio średni stan / MAX(pojemność) zawyżał wynik)
   Ceny i konkurencja (folder 06 Ceny i Konkurencja):
-  34. [Ceny Srednia Sprzedazy Netto]      = [Ceny Sprzedazy Netto] / [Ceny Liczba Pomiarow]
-  35. [Ceny Srednia Zakupu Netto]         = [Ceny Zakupu Netto] / [Ceny Liczba Pomiarow]
-  36. [Ceny Srednia Konkurencji Netto]    = [Ceny Konkurencji Netto] / [Ceny Liczba Pomiarow]
-  37. [Ceny Marza Jednostkowa]            = ([Ceny Sprzedazy Netto] - [Ceny Zakupu Netto])
-                                            / [Ceny Liczba Pomiarow]
-  38. [Ceny Odchylenie od Konkurencji %]  = ([Ceny Sprzedazy Netto] - [Ceny Konkurencji Netto])
+34. [Ceny Średnia Sprzedaży Netto]      = [Ceny Sprzedaży Netto] / [Ceny Liczba Pomiarów]
+35. [Ceny Średnia Zakupu Netto]         = [Ceny Zakupu Netto] / [Ceny Liczba Pomiarów]
+36. [Ceny Średnia Konkurencji Netto]    = [Ceny Konkurencji Netto] / [Ceny Liczba Pomiarów]
+37. [Ceny Marża Jednostkowa]            = ([Ceny Sprzedaży Netto] - [Ceny Zakupu Netto])
+                                            / [Ceny Liczba Pomiarów]
+38. [Ceny Odchylenie od Konkurencji %]  = ([Ceny Sprzedaży Netto] - [Ceny Konkurencji Netto])
                                             / [Ceny Konkurencji Netto]
   Budżet i koszty (folder 07 Budżet i Koszty):
-  39. [Realizacja Planu %]                = [Sprzedaz Netto Ogolem] / [Budzet Plan Wartosc Netto]
-  40. [Odchylenie od Planu]               = [Sprzedaz Netto Ogolem] - [Budzet Plan Wartosc Netto]
-  41. [Odchylenie Planu %]                = [Odchylenie od Planu] / [Budzet Plan Wartosc Netto]
-  42. [Realizacja Marzy Plan %]           = [Marza Ogolem] / [Budzet Plan Marza]
-  43. [Realizacja Budzetu Kosztow %]      = [Koszty Kwota Netto] / [Koszty Kwota Plan Netto]
+39. [Realizacja Planu %]                = [Sprzedaż Netto Ogółem] / [Budzet Plan Wartość Netto]
+40. [Odchylenie od Planu]               = [Sprzedaż Netto Ogółem] - [Budzet Plan Wartość Netto]
+41. [Odchylenie Planu %]                = [Odchylenie od Planu] / [Budzet Plan Wartość Netto]
+42. [Realizacja Marży Plan %]           = [Marża Ogółem] / [Budzet Plan Marża]
+43. [Realizacja Budżetu Kosztów %]      = [Koszty Kwota Netto] / [Koszty Kwota Plan Netto]
   Lojalność (folder 08 Lojalność):
-  44. [Wspolczynnik Spalania Punktow %]   = [Lojalnosc Punkty Wydane] / [Lojalnosc Punkty Naliczone]
-  45. [Srednia Wartosc Nagrody]           = [Lojalnosc Wartosc Nagrody Netto] / [Lojalnosc Liczba Operacji]
+44. [Współczynnik Spalania Punktów %]   = [Lojalność Punkty Wydane] / [Lojalność Punkty Naliczone]
+45. [Średnia Wartość Nagrody]           = [Lojalność Wartość Nagrody Netto] / [Lojalność Liczba Operacji]
   Awarie i straty (folder 09 Awarie i Straty):
-  46. [Awarie Sredni Czas Przestoju MTTR] = [Awarie Czas Przestoju Min] / [Awarie Liczba Awarii]
-  47. [Awarie Sredni Czas Reakcji]        = [Awarie Czas Reakcji Min] / [Awarie Liczba Awarii]
-  48. [Straty Udzial w Sprzedazy %]       = [Straty Wartosc Straty Netto] / [Sprzedaz Netto Ogolem]
+46. [Awarie Średni Czas Przestoju MTTR] = [Awarie Czas Przestoju Min] / [Awarie Liczba Awarii]
+47. [Awarie Średni Czas Reakcji]        = [Awarie Czas Reakcji Min] / [Awarie Liczba Awarii]
+48. [Straty Udział w Sprzedaży %]       = [Straty Wartość Straty Netto] / [Sprzedaż Netto Ogółem]
   Jakość (folder 10 Jakość):
-  49. [Srednia Ocena Obslugi]             = [Opinie Ocena Obslugi] / [Opinie Liczba Ankiet]
-  50. [Srednia Ocena Czystosci]           = [Opinie Ocena Czystosci] / [Opinie Liczba Ankiet]
-  51. [Sredni NPS]                        = [Opinie Wynik NPS] / [Opinie Liczba Ankiet]
-  52. [Sredni Czas Rozpatrzenia Rekl Min] = [Opinie Czas Rozpatrzenia Min] / [Opinie Liczba Zgloszen]
+49. [Średnia Ocena Obsługi]             = [Opinie Ocena Obsługi] / [Opinie Liczba Ankiet]
+50. [Średnia Ocena Czystości]           = [Opinie Ocena Czystości] / [Opinie Liczba Ankiet]
+51. [Średni NPS]                        = [Opinie Wynik NPS] / [Opinie Liczba Ankiet]
+52. [Średni Czas Rozpatrzenia Rekl Min] = [Opinie Czas Rozpatrzenia Min] / [Opinie Liczba Zgłoszeń]
 
- Wszystkie miary dzielone zabezpieczono funkcją IIF(ISEMPTY(...) OR ... = 0, NULL, ...).
- Miary mają ustawione formatowanie (FORMAT_STRING) i foldery wyświetlania.
-
- KPI (4 obiekty CREATE KPI, folder KPI):
-  - [Marza Paliw KPI]                - wartość [Paliwa Marza %], cel 7,5%,
+KPI (4 obiekty CREATE KPI, folder KPI):
+- [Marża Paliw KPI]                – wartość [Paliwa Marża %], cel 7,5%,
                                        status 1/0/-1 (>=7,5% / >=7,0% / poniżej), trend r/r
-  - [Realizacja Planu Sprzedazy KPI] - wartość [Realizacja Planu %], cel 100%,
+- [Realizacja Planu Sprzedaży KPI] – wartość [Realizacja Planu %], cel 100%,
                                        status 1/0/-1 (>=100% / >=95% / poniżej), trend r/r
-  - [Zapelnienie Zbiornikow KPI]     - wartość [Stany Zapelnienie Sieci %], cel 65%,
-                                       status 1 w pasmie 40-85%, 0 w 30-40% lub 85-92%, -1 poza
-  - [Rentownosc Operacyjna KPI]      - wartość [Rentownosc Operacyjna %], cel 3,2%
-                                       (dobrany do wygenerowanych danych - stacje klasy A/B/C
+- [Zapełnienie Zbiorników KPI]     – wartość [Stany Zapełnienie Sieci %], cel 65%,
+                                       status 1 w paśmie 40–85%, 0 w 30–40% lub 85–92%, -1 poza
+- [Rentowność Operacyjna KPI]      – wartość [Rentowność Operacyjna %], cel 3,2%
+                                       (dobrany do wygenerowanych danych – stacje klasy A/B/C
                                         różnią się kosztami stałymi, więc statusy są zróżnicowane)
 
  Zbiory nazwane (3 obiekty CREATE SET):
-  - [Top 5 Stacji wg EBITDA]              - TOPCOUNT stacji po [Zysk Operacyjny EBITDA]
-  - [Ostatnie 30 Dni]                     - LASTPERIODS(30, ostatni dzień z danymi sprzedaży)
-  - [Stacje Ponizej Planu Sprzedazy]      - FILTER stacji z [Realizacja Planu %] < 1
+  - [Top 5 Stacji wg EBITDA]              – TOPCOUNT stacji po [Zysk Operacyjny EBITDA]
+  - [Ostatnie 30 Dni]                     – LASTPERIODS(30, ostatni dzień z danymi sprzedaży)
+  - [Stacje Ponizej Planu Sprzedazy]      – FILTER stacji z [Realizacja Planu %] < 1
+
+7.3. WYMIARY KOSTKI: ATRYBUTY I HIERARCHIE
+
+ Wymiar Data (14 atrybutów, 3 hierarchie):
+   atrybuty: Data (klucz), Rok, Kwartal, RokKwartal, Polrocze, RokPolrocze,
+             Miesiac, RokMiesiac, TydzienRoku, RokTydzien, Dzien, DzienTygodnia,
+             CzyWeekend, CzySwieto
+   hierarchie: Kalendarz     : Rok > RokKwartal > RokMiesiac > Data
+               Polrocza     : RokPolrocze > RokKwartal > RokMiesiac
+               Tygodnie     : Rok > RokTydzien
+   relacje atrybutów: Data>RokMiesiac, RokMiesiac>RokKwartal,
+   RokKwartal>RokPolrocze, RokPolrocze>Rok, Polrocze>RokPolrocze, RokTydzien>Rok
+   (klucze złożone RokPolrocze / RokKwartal / RokMiesiac / RokTydzien są niezbędne,
+    bo półrocze, kwartał i miesiąc nie są unikalne w skali lat)
+
+ Wymiar Stacja (14 atrybutów, 3 hierarchie):
+   atrybuty: Stacja (klucz), KodStacji, Region, Wojewodztwo, Miasto, KodPocztowy,
+             Ulica, TypStacji, KlasaStacji, CzyMaMyjnie, CzyMaSklep,
+             CzyMaLadowarkeEV, LiczbaStanowisk, DataOtwarcia
+   hierarchie: Geograficzna : Region > Wojewodztwo > Miasto > Stacja
+               Typ stacji   : TypStacji > Stacja
+               Klasa stacji : KlasaStacji > Stacja
+
+ Wymiar Produkt (10 atrybutów, 3 hierarchie):
+   atrybuty: Produkt (klucz), KodProduktu, Kategoria, Podkategoria, TypPaliwa,
+             JednostkaMiary, CzyPaliwo, Marka, StawkaVAT, KrajPochodzenia
+   hierarchie: Kategorie  : Kategoria > Podkategoria > Produkt
+               Typ paliwa : TypPaliwa > Produkt
+               Marki      : Marka > Produkt
+
+ Wymiar Dostawca (11 atrybutów, 3 hierarchie):
+   atrybuty: Dostawca (klucz), KodDostawcy, NIP, Kraj, Wojewodztwo, Miasto,
+             TypDostawcy, Koncern, TerminPlatnosci, DataUmowy, CzyAktywny
+   hierarchie: Lokalizacja  : Kraj > Wojewodztwo > Miasto > Dostawca
+               Typ dostawcy : TypDostawcy > Dostawca
+               Koncerny     : Koncern > Dostawca
+
+ Wymiar Klient (11 atrybutów, 2 hierarchie):
+   atrybuty: Klient (klucz), KodKlienta, TypKlienta, Segment, PoziomLojalnosci,
+             KartaFlotowa, Wojewodztwo, Miasto, GrupaWiekowa, Plec, DataRejestracji
+   hierarchie: Segmentacja : Segment > PoziomLojalnosci > Klient
+               Lokalizacja : Wojewodztwo > Miasto > Klient
+
+ Wymiar Pracownik (13 atrybutów, 2 hierarchie):
+   atrybuty: Pracownik (klucz), KodPracownika, Imie, Nazwisko, Stanowisko,
+             Zmiana, Region, Miasto, NazwaStacji, DataZatrudnienia, StazLata,
+             TypUmowy, Plec
+   hierarchie: Lokalizacja : Region > Miasto > Pracownik
+               Stanowiska  : Stanowisko > Pracownik
+
+ Wymiar CzasDnia (11 atrybutów, 3 hierarchie):
+   atrybuty: Godzina (klucz), EtykietaGodziny, NrZmiany, NazwaZmiany, PoraDnia,
+             TypOknaRuchu, CzySzczyt, CzyNoc, CzyOknoSniadaniowe, CzyGodzinyPracy,
+             StrefaTaryfowa
+   hierarchie: Zmiana      : NrZmiany > PoraDnia > Godzina
+               Okna ruchu  : TypOknaRuchu > Godzina
+               Taryfy      : StrefaTaryfowa > Godzina
+   relacje: Godzina>PoraDnia, PoraDnia>NrZmiany, NrZmiany>NazwaZmiany,
+            Godzina>TypOknaRuchu, Godzina>StrefaTaryfowa
+   (pasma PoraDnia: 22-02, 02-06, 06-10, 10-14, 14-18, 18-22 - każde pasmo w całości
+    należy do jednej zmiany, więc relacja PoraDnia>NrZmiany jest poprawna)
+
+ Wymiar Platnosc (11 atrybutów, 2 hierarchie):
+   atrybuty: Platnosc (klucz), KodPlatnosci, NazwaMetody, GrupaPlatnosci,
+             KategoriaKanalu, Operator, CzyBezgotowkowa, CzyFlotowa, TypDokumentu,
+             ProwizjaProc, TerminRozliczeniaDni
+   hierarchie: Metody platnosci : CzyBezgotowkowa > GrupaPlatnosci > Platnosc
+               Kanaly            : KategoriaKanalu > Platnosc
+
+ Wymiar Pogoda (12 atrybutów, 3 hierarchie):
+   atrybuty: Pogoda (klucz), KodPogody, NazwaProfilu, TypPogody, KategoriaTemp,
+             PoziomOpadow, SilaWiatru, CzyOpad, CzyMroz, CzyUpal, AlertPogodowy,
+             WplywNaMyjnie
+   hierarchie: Typ pogody     : TypPogody > Pogoda
+               Temperatura    : KategoriaTemp > Pogoda
+               Wplyw na myjnie: WplywNaMyjnie > Pogoda
+   relacje: Pogoda>TypPogody, Pogoda>KategoriaTemp, Pogoda>PoziomOpadow,
+            Pogoda>WplywNaMyjnie (drzewo - bez rombów)
+
+ Wymiar Promocja (11 atrybutów, 2 hierarchie):
+   atrybuty: Promocja (klucz), KodPromocji, NazwaPromocji, TypPromocji,
+             KategoriaObjeta, KanalPromocji, SegmentDocelowy, PoziomRabatuProc,
+             CzyStala, CzyWymagaAplikacji, CzyAktywna
+   hierarchie: Typy promocji : TypPromocji > Promocja
+               Kanaly         : KanalPromocji > Promocja
+
+ Wymiar Urzadzenie (12 atrybutów, 3 hierarchie):
+   atrybuty: Urzadzenie (klucz), KodUrzadzenia, NazwaUrzadzenia, TypUrzadzenia,
+             Producent, Model, RokProdukcji, NazwaStacji, Region,
+             CzySamoobslugowe, InterwalPrzegladuDni, StatusUrzadzenia
+   hierarchie: Typy urzadzen : TypUrzadzenia > Producent > Urzadzenie
+               Lokalizacja    : Region > NazwaStacji > Urzadzenie
+               Status         : StatusUrzadzenia > Urzadzenie
+   relacje: Urzadzenie>Producent, Producent>TypUrzadzenia, Urzadzenie>NazwaStacji,
+            NazwaStacji>Region, Urzadzenie>StatusUrzadzenia
+   (każdy producent produkuje urządzenia jednego typu - drzewo bez rombów)
+
+ Wymiar Konkurent (12 atrybutów, 3 hierarchie):
+   atrybuty: Konkurent (klucz), KodKonkurenta, NazwaKonkurenta, Siec,
+             SegmentCenowy, Wojewodztwo, Miasto, OdlegloscKm, CzyMaMyjnie,
+             CzyMaSklep, CzyCzynna24h, CzyLadowarkaEV
+   hierarchie: Sieci      : Siec > Konkurent
+               Segmenty   : SegmentCenowy > Konkurent
+               Lokalizacja: Wojewodztwo > Miasto > Konkurent
+
+ Wymiar KategoriaKosztu (wymiar techniczny, 5 atrybutów, 1 hierarchia):
+   atrybuty: KategoriaKosztu (klucz), GrupaKosztu, UdzialProc, CzyKosztStaly, Opis
+   hierarchia: Grupy kosztow : GrupaKosztu > KategoriaKosztu
+
+ Atrybuty kluczowe mają nazwy złożone z kolumn tekstowych (np. Stacja ->
+ NazwaStacji, Klient -> NazwaKlienta, Pracownik -> NazwaPracownika, Data -> Data
+ w formacie daty, Pogoda -> NazwaProfilu, Urzadzenie -> NazwaUrzadzenia).
+ Wszystkie relacje atrybutów tworzą drzewa (1:N) - bez rombów, co eliminuje
+ ostrzeżenia przetwarzania (duplicate/missing key).
+
+7.4. POWIĄZANIA GRUP MIAR I WYMIARÓW (wymiarowanie grup miar)
+
+   Grupa miar              Wymiary powiązane (klucz ziarna)
+   ----------------------  ------------------------------------------------------
+   Sprzedaz Paliw          Data, CzasDnia, Stacja, Produkt, Klient, Pracownik,
+                           Platnosc, Promocja, Urzadzenie
+   Sprzedaz Sklep          Data, CzasDnia, Stacja, Produkt, Klient, Pracownik,
+                           Platnosc, Promocja
+   Uslugi                  Data, CzasDnia, Stacja, Produkt, Klient, Pracownik,
+                           Platnosc, Pogoda, Promocja, Urzadzenie
+   Dostawy                 Data, Stacja, Produkt, Dostawca
+   Stany Zbiornikow        Data, Stacja, Produkt, Pogoda
+   Ceny Dnia               Data, Stacja, Produkt, Konkurent
+   Budzet Plan             Data, Stacja, Produkt
+   Program Lojalnosciowy   Data, CzasDnia, Stacja, Klient, Platnosc, Promocja
+   Awarie Serwis           Data, CzasDnia, Stacja, Pracownik, Pogoda, Urzadzenie
+   Koszty Operacyjne       Data, Stacja, KategoriaKosztu
+   Straty Inwentaryzacja   Data, Stacja, Produkt, Pracownik
+   Opinie Reklamacje       Data, CzasDnia, Stacja, Klient, Pracownik, Pogoda
+
+ Każda grupa miar jest powiązana z wymiarami przez wymiarowanie regularne
+ (RegularMeasureGroupDimension) z atrybutem ziarna = atrybut kluczowy wymiaru.
+ Wymiary niezwiązane z daną grupą miar zwracają w zapytaniach wartość pustą dla
+ jej miar. Uwaga: miary [Zysk Operacyjny EBITDA], [Rentowność Operacyjna %],
+ [Realizacja Planu %] i [Realizacja Budżetu Kosztów %] porównują grupy miar
+ powiązane z różnymi wymiarami - należy je analizować na poziomie Data i Stacja
+ (na tych wymiarach powiązane są wszystkie potrzebne grupy miar).
+
+7.5. ROLE I ZESTAW UPRAWNIEŃ
+
+ W bazie KostkaPaliwa zdefiniowano 4 role:
+
+ 1) Administrator - pełny dostęp: odczyt kostki, przetwarzanie (Process),
+    ReadDefinition, zapis (Write). Konto administratora jest parametrem skryptu
+    (-KontoAdministratora) - nie jest wpisane na sztywno w kodzie; domyślnie
+    role nie mają członków i konta dodaje się w SSMS (Roles -> Members).
+
+ 2) Analityk - odczyt wszystkich danych kostki (CubePermission Read=Allowed)
+    bez prawa zapisu i przetwarzania. Przeznaczona dla analityków sprzedaży.
+
+ 3) Kierownik Regionu - odczyt danych z OGRANICZENIEM WIERSZY WYMIARU Stacja:
+    dozwolone tylko regiony "Polnoc" i "Zachod" (uprawnienie wymiaru - atrybut
+    Region, AllowedSet = {[Stacja].[Region].&[Polnoc], [Stacja].[Region].&[Zachod]}),
+    z włączoną opcją EnableVisualTotals = true (sumy na poziomie All są liczone
+    tylko z dozwolonych regionów, wiersze niedozwolone nie są widoczne).
+
+ 4) Kasjer - odczyt z OGRANICZENIEM KOMÓREK (cell data permission): dozwolona
+    lista miar (poziom ilościowy i wartościowy sprzedaży, czasu, jakości,
+    zbiorników, planu sprzedaży bez kosztów). ZABLOKOWANE są:
+      - koszty i marże: Paliwa Koszt Zakupu, Sklep Koszt Towaru, Uslugi Koszt
+        Materialow, Paliwa Marza, Paliwa Marza %, Paliwa Marza na Litr, Sklep
+        Marża, Sklep Marża %, Usługi Marża, Usługi Marża %, Marża Ogółem,
+        Marża Ogółem %, Zysk Operacyjny EBITDA, Rentowność Operacyjna %,
+        Realizacja Marzy Plan %, Straty Udział w Sprzedaży %, Straty Wartość
+        Straty Netto, Straty Koszt Zakupu Straty, Straty Wartość Odzyskana Netto,
+      - ceny zakupu i wyceny: Ceny Zakupu Netto, Ceny Średnia Zakupu Netto,
+        Ceny Marża Jednostkowa, wszystkie sumy cen jednostkowych,
+      - dostawy: Dostawy Wartość Netto, Dostawy Koszt Transportu,
+        Dostawy Koszt Transportu na Litr, Dostawy Transport % Wartości,
+      - grupa Koszty Operacyjne w całości (kwoty netto/brutto/plan, faktury,
+        jednostki, liczba pozycji), Realizacja Budzetu Kosztow %,
+      - budżet: Budżet Plan Koszt, Budżet Plan Marża,
+      - lojalność: Lojalność Koszt Nagrody Netto,
+      - awarie: Awarie Koszt Naprawy Netto, Awarie Szacowana Strata Netto,
+      - jakość: Opinie Kwota Rekompensaty Netto.
+
+ Uwaga techniczna: w SSAS Multidimensional członkiem roli może być wyłącznie
+ istniejące konto systemu Windows/domeny. Skrypt 04 przyjmuje parametr
+ -KontoDemonstracyjne (jedno konto testowe dla ról Analityk / Kierownik Regionu /
+ Kasjer) oraz -KontoAdministratora; domyślnie role pozostają bez członków
+ i dodaje się je w SSMS: Database KostkaPaliwa -> Roles -> Members. Docelowe
+ przypisanie: Analityk - analitycy, Kierownik Regionu - kierownicy sprzedaży,
+ Kasjer - personel stacji.
+
+-------------------------------------------------------------------------------
+8. SŁOWNIK DANYCH
+   (opis kolumn faktów i wymiarów)
+-------------------------------------------------------------------------------
+
+--- TABELE FAKTÓW ------------------------------------------------------------
+
+FactSprzedazPaliw (transakcje tankowania)
+  FactSprzedazPaliw.SprzedazPaliwID - klucz główny, identyfikator pozycji (BIGINT)
+  FactSprzedazPaliw.NrTransakcji    - numer dokumentu sprzedaży (nadawany w systemie)
+  FactSprzedazPaliw.DataID          - klucz obcy do DimData (data sprzedaży, yyyymmdd)
+  FactSprzedazPaliw.CzasDniaID      - klucz obcy do DimCzasDnia (godzina tankowania)
+  FactSprzedazPaliw.StacjaID        - klucz obcy do DimStacja (stacja)
+  FactSprzedazPaliw.ProduktID       - klucz obcy do DimProdukt (rodzaj paliwa)
+  FactSprzedazPaliw.KlientID        - klucz obcy do DimKlient (nabywca, 1 = anonimowy)
+  FactSprzedazPaliw.PracownikID     - klucz obcy do DimPracownik (obsługujący kasjer)
+  FactSprzedazPaliw.PlatnoscID      - klucz obcy do DimPlatnosc (metoda płatności)
+  FactSprzedazPaliw.PromocjaID      - klucz obcy do DimPromocja (1 = brak promocji)
+  FactSprzedazPaliw.UrzadzenieID    - klucz obcy do DimUrzadzenie (dystrybutor paliwa)
+  FactSprzedazPaliw.IloscLitrow     - liczba zatankowanych litrów (miara)
+  FactSprzedazPaliw.CenaJednostkowa - cena sprzedaży netto za litr (miara)
+  FactSprzedazPaliw.WartoscNetto    - wartość sprzedaży netto w zł (miara)
+  FactSprzedazPaliw.WartoscBrutto   - wartość sprzedaży brutto w zł (miara)
+  FactSprzedazPaliw.KosztZakupu     - koszt zakupu paliwa wg ceny zakupu dnia (miara)
+  FactSprzedazPaliw.RabatKwotowy    - udzielony rabat kwotowy w zł (miara)
+
+FactSprzedazSklepu (pozycje paragonów sklepowych)
+  FactSprzedazSklepu.SprzedazSklepuID - klucz główny pozycji paragonu
+  FactSprzedazSklepu.NrTransakcji     - numer paragonu
+  FactSprzedazSklepu.DataID           - klucz obcy do DimData
+  FactSprzedazSklepu.CzasDniaID       - klucz obcy do DimCzasDnia (godzina zakupu)
+  FactSprzedazSklepu.StacjaID         - klucz obcy do DimStacja
+  FactSprzedazSklepu.ProduktID        - klucz obcy do DimProdukt (artykuł sklepowy)
+  FactSprzedazSklepu.KlientID         - klucz obcy do DimKlient
+  FactSprzedazSklepu.PracownikID      - klucz obcy do DimPracownik
+  FactSprzedazSklepu.PlatnoscID       - klucz obcy do DimPlatnosc
+  FactSprzedazSklepu.PromocjaID       - klucz obcy do DimPromocja
+  FactSprzedazSklepu.IloscSztuk       - liczba sprzedanych sztuk (miara)
+  FactSprzedazSklepu.CenaJednostkowa  - cena sprzedaży netto za sztukę (miara)
+  FactSprzedazSklepu.WartoscNetto     - wartość sprzedaży netto (miara)
+  FactSprzedazSklepu.WartoscBrutto    - wartość sprzedaży brutto (miara)
+  FactSprzedazSklepu.KosztTowaru      - koszt nabycia sprzedanych towarów (miara)
+  FactSprzedazSklepu.RabatKwotowy     - udzielony rabat kwotowy (miara)
+
+FactUslugi (zlecenia usług: myjnia, serwis)
+  FactUslugi.UslugaID        - klucz główny zlecenia usługi
+  FactUslugi.NrZlecenia      - numer zlecenia
+  FactUslugi.DataID          - klucz obcy do DimData
+  FactUslugi.CzasDniaID      - klucz obcy do DimCzasDnia (godzina przyjęcia)
+  FactUslugi.StacjaID        - klucz obcy do DimStacja
+  FactUslugi.ProduktID       - klucz obcy do DimProdukt (usługa z kategorii Usługi)
+  FactUslugi.KlientID        - klucz obcy do DimKlient
+  FactUslugi.PracownikID     - klucz obcy do DimPracownik
+  FactUslugi.PlatnoscID      - klucz obcy do DimPlatnosc
+  FactUslugi.PogodaID        - klucz obcy do DimPogoda (profil pogody dnia i stacji)
+  FactUslugi.PromocjaID      - klucz obcy do DimPromocja
+  FactUslugi.UrzadzenieID    - klucz obcy do DimUrzadzenie (myjnia / kompresor)
+  FactUslugi.LiczbaUslug     - liczba wykonanych usług (miara)
+  FactUslugi.CzasTrwaniaMin  - czas trwania usługi w minutach (miara)
+  FactUslugi.WartoscNetto    - wartość usługi netto (miara)
+  FactUslugi.WartoscBrutto   - wartość usługi brutto (miara)
+  FactUslugi.KosztMaterialow - koszt materiałów / środków czyszczących (miara)
+  FactUslugi.RabatKwotowy    - udzielony rabat kwotowy (miara)
+
+FactDostawy (dokumenty dostaw WZ)
+  FactDostawy.DostawaID          - klucz główny pozycji dostawy
+  FactDostawy.NrDostawy          - numer dokumentu dostawy (WZ)
+  FactDostawy.DataID             - klucz obcy do DimData
+  FactDostawy.StacjaID           - klucz obcy do DimStacja
+  FactDostawy.ProduktID          - klucz obcy do DimProdukt (dostarczony towar/paliwo)
+  FactDostawy.DostawcaID         - klucz obcy do DimDostawca
+  FactDostawy.IloscDostarczona   - dostarczona ilość w litrach lub sztukach (miara)
+  FactDostawy.CenaZakupuJedn     - cena zakupu netto za jednostkę (miara)
+  FactDostawy.WartoscDostawyNetto - wartość dostawy netto (miara)
+  FactDostawy.KosztTransportu    - koszt transportu (miara)
+  FactDostawy.RabatDostawcy      - rabat udzielony przez dostawcę (miara)
+  FactDostawy.LiczbaCystern      - liczba cystern / palet (miara)
+
+FactStanyZbiornikow (dzienna migawka stanów zbiorników)
+  FactStanyZbiornikow.StanID               - klucz główny pomiaru
+  FactStanyZbiornikow.DataID               - klucz obcy do DimData (dzień pomiaru)
+  FactStanyZbiornikow.StacjaID             - klucz obcy do DimStacja
+  FactStanyZbiornikow.ProduktID            - klucz obcy do DimProdukt (paliwo)
+  FactStanyZbiornikow.PogodaID             - klucz obcy do DimPogoda
+  FactStanyZbiornikow.StanLitrow           - stan zbiornika na koniec dnia w litrach (miara)
+  FactStanyZbiornikow.PojemnoscZbiornika   - pojemność zbiornika w litrach (miara)
+  FactStanyZbiornikow.IloscSprzedanaDnia   - sprzedaż danego dnia w litrach (miara)
+  FactStanyZbiornikow.IloscDostarczonaDnia - dostawy danego dnia w litrach (miara)
+  FactStanyZbiornikow.TemperaturaZbiornika - temperatura paliwa w zbiorniku w C (miara)
+  FactStanyZbiornikow.LiczbaDostawDnia     - liczba dostaw w ciągu dnia (miara)
+
+FactCenyDnia (cennik dzienny paliw)
+  FactCenyDnia.CenaID               - klucz główny rekordu ceny
+  FactCenyDnia.DataID               - klucz obcy do DimData
+  FactCenyDnia.StacjaID             - klucz obcy do DimStacja
+  FactCenyDnia.ProduktID            - klucz obcy do DimProdukt (paliwo)
+  FactCenyDnia.KonkurentID          - klucz obcy do DimKonkurent (główny konkurent stacji)
+  FactCenyDnia.CenaSprzedazyNetto   - cena sprzedaży netto za litr (miara)
+  FactCenyDnia.CenaSprzedazyBrutto  - cena sprzedaży brutto za litr (miara)
+  FactCenyDnia.CenaZakupuNetto      - cena zakupu netto za litr (miara)
+  FactCenyDnia.CenaKonkurencjiNetto - cena netto głównego konkurenta (miara)
+  FactCenyDnia.LiczbaZmianCeny      - liczba zmian ceny w ciągu dnia (miara)
+
+FactBudzetPlan (plan sprzedaży: miesiąc x stacja x produkt)
+  FactBudzetPlan.BudzetPlanID      - klucz główny pozycji planu
+  FactBudzetPlan.DataID            - klucz obcy do DimData (pierwszy dzień miesiąca)
+  FactBudzetPlan.StacjaID          - klucz obcy do DimStacja
+  FactBudzetPlan.ProduktID         - klucz obcy do DimProdukt
+  FactBudzetPlan.PlanIlosc         - planowana ilość (litry / sztuki / usługi) (miara)
+  FactBudzetPlan.PlanWartoscNetto  - planowana wartość sprzedaży netto (miara)
+  FactBudzetPlan.PlanKoszt         - planowany koszt zakupu / materiałów (miara)
+  FactBudzetPlan.PlanMarza         - planowana marża = plan wartość - plan koszt (miara)
+  FactBudzetPlan.LiczbaDniMiesiaca - liczba dni w miesiącu budżetowym (miara)
+
+FactProgramLojalnosciowy (operacje punktowe klientów zarejestrowanych)
+  FactProgramLojalnosciowy.LojalnoscID         - klucz główny operacji
+  FactProgramLojalnosciowy.NrOperacji          - numer operacji punktowej (unikalny)
+  FactProgramLojalnosciowy.DataID              - klucz obcy do DimData
+  FactProgramLojalnosciowy.CzasDniaID          - klucz obcy do DimCzasDnia
+  FactProgramLojalnosciowy.StacjaID            - klucz obcy do DimStacja
+  FactProgramLojalnosciowy.KlientID            - klucz obcy do DimKlient (ID > 1)
+  FactProgramLojalnosciowy.PlatnoscID          - klucz obcy do DimPlatnosc
+  FactProgramLojalnosciowy.PromocjaID          - klucz obcy do DimPromocja
+  FactProgramLojalnosciowy.PunktyNaliczone     - liczba naliczonych punktów (miara)
+  FactProgramLojalnosciowy.PunktyWydane        - liczba wymienionych punktów (miara)
+  FactProgramLojalnosciowy.WartoscNagrodyNetto - wartość netto wydanej nagrody (miara)
+  FactProgramLojalnosciowy.KosztNagrodyNetto   - koszt netto nagrody dla sieci (miara)
+  FactProgramLojalnosciowy.LiczbaOperacji      - liczba operacji w transakcji (miara)
+
+FactAwarieSerwis (zdarzenia awarii i przestojów urządzeń)
+  FactAwarieSerwis.AwarieID             - klucz główny zdarzenia
+  FactAwarieSerwis.NrZgloszenia         - numer zgłoszenia serwisowego (unikalny)
+  FactAwarieSerwis.DataID               - klucz obcy do DimData
+  FactAwarieSerwis.CzasDniaID           - klucz obcy do DimCzasDnia (godzina zgłoszenia)
+  FactAwarieSerwis.StacjaID             - klucz obcy do DimStacja
+  FactAwarieSerwis.PracownikID          - klucz obcy do DimPracownik
+  FactAwarieSerwis.PogodaID             - klucz obcy do DimPogoda
+  FactAwarieSerwis.UrzadzenieID         - klucz obcy do DimUrzadzenie
+  FactAwarieSerwis.LiczbaAwarii         - liczba awarii w zdarzeniu (miara)
+  FactAwarieSerwis.CzasPrzestojuMin     - czas przestoju urządzenia w minutach (miara)
+  FactAwarieSerwis.CzasReakcjiMin       - czas reakcji serwisu w minutach (miara)
+  FactAwarieSerwis.KosztNaprawyNetto    - koszt naprawy netto (miara)
+  FactAwarieSerwis.SzacowanaStrataNetto - szacowana strata sprzedaży netto (miara)
+
+FactKosztyOperacyjne (koszty stałe i zmienne: miesiąc x stacja x kategoria)
+  FactKosztyOperacyjne.KosztOperacyjnyID - klucz główny pozycji kosztowej
+  FactKosztyOperacyjne.DataID            - klucz obcy do DimData (pierwszy dzień miesiąca)
+  FactKosztyOperacyjne.StacjaID          - klucz obcy do DimStacja
+  FactKosztyOperacyjne.KategoriaKosztuID - klucz obcy do DimKategoriaKosztu
+  FactKosztyOperacyjne.KategoriaKosztu   - kategoria kosztu (kolumna zdegenerowana, etykieta)
+  FactKosztyOperacyjne.KwotaNetto        - kwota kosztu netto (miara)
+  FactKosztyOperacyjne.KwotaBrutto       - kwota kosztu brutto (VAT 23%) (miara)
+  FactKosztyOperacyjne.KwotaPlanNetto    - planowana kwota kosztu netto (miara)
+  FactKosztyOperacyjne.LiczbaFaktur      - liczba faktur w miesiącu (miara)
+  FactKosztyOperacyjne.LiczbaJednostek   - liczba jednostek (kWh, m3, etaty) (miara)
+
+FactStratyInwentaryzacja (ubytki i niezgodności inwentaryzacyjne)
+  FactStratyInwentaryzacja.StrataID              - klucz główny pozycji straty
+  FactStratyInwentaryzacja.DataID                - klucz obcy do DimData (pierwszy dzień miesiąca)
+  FactStratyInwentaryzacja.StacjaID              - klucz obcy do DimStacja
+  FactStratyInwentaryzacja.ProduktID             - klucz obcy do DimProdukt
+  FactStratyInwentaryzacja.PracownikID           - klucz obcy do DimPracownik (osoba odpowiedzialna)
+  FactStratyInwentaryzacja.IloscUbytku           - ilość ubytku (miara)
+  FactStratyInwentaryzacja.WartoscStratyNetto    - wartość ubytku w cenie sprzedaży netto (miara)
+  FactStratyInwentaryzacja.KosztZakupuStraty     - koszt zakupu utraconego towaru (miara)
+  FactStratyInwentaryzacja.WartoscOdzyskanaNetto - wartość odzyskana (miara)
+  FactStratyInwentaryzacja.LiczbaZdarzen         - liczba zdarzeń inwentaryzacyjnych (miara)
+
+FactOpinieReklamacje (ankiety NPS i zgłoszenia reklamacyjne)
+  FactOpinieReklamacje.OpiniaID               - klucz główny ankiety / zgłoszenia
+  FactOpinieReklamacje.NrZgloszenia           - numer ankiety / zgłoszenia (unikalny)
+  FactOpinieReklamacje.DataID                 - klucz obcy do DimData
+  FactOpinieReklamacje.CzasDniaID             - klucz obcy do DimCzasDnia
+  FactOpinieReklamacje.StacjaID               - klucz obcy do DimStacja
+  FactOpinieReklamacje.KlientID               - klucz obcy do DimKlient
+  FactOpinieReklamacje.PracownikID            - klucz obcy do DimPracownik
+  FactOpinieReklamacje.PogodaID               - klucz obcy do DimPogoda
+  FactOpinieReklamacje.OcenaObslugi           - ocena obsługi 1-5 (miara)
+  FactOpinieReklamacje.OcenaCzystosci         - ocena czystości 1-5 (miara)
+  FactOpinieReklamacje.WynikNPS               - wskaźnik NPS 0-10 (miara)
+  FactOpinieReklamacje.CzasRozpatrzeniaMin    - czas rozpatrzenia reklamacji w minutach (miara)
+  FactOpinieReklamacje.KwotaRekompensatyNetto - kwota rekompensaty netto (miara)
+  FactOpinieReklamacje.LiczbaZgloszen         - 1 = reklamacja, 0 = ankieta (miara)
+
+--- TABELE WYMIARÓW ----------------------------------------------------------
+
+DimData (wymiar czasu)
+  DimData.DataID            - klucz główny (inteligentny: yyyymmdd)
+  DimData.Data              - pełna data (DATE)
+  DimData.Dzien             - dzień miesiąca 1-31
+  DimData.Miesiac           - numer miesiąca 1-12
+  DimData.NazwaMiesiaca     - nazwa miesiąca (styczeń..grudzień)
+  DimData.Kwartal           - kwartał 1-4
+  DimData.Polrocze          - półrocze 1-2
+  DimData.Rok               - rok kalendarzowy
+  DimData.TydzienRoku       - numer tygodnia ISO 1-53
+  DimData.DzienTygodnia     - dzień tygodnia 1-7 (1 = poniedziałek)
+  DimData.NazwaDniaTygodnia - nazwa dnia tygodnia
+  DimData.CzyWeekend        - 1 = sobota/niedziela
+  DimData.CzySwieto         - 1 = dzień ustawowo wolny (święta stałe + ruchome)
+  DimData.RokKwartal        - klucz złożony rok+kwartał (np. 20241), PERSISTED
+  DimData.NazwaKwartalu     - nazwa kwartału (np. "2025 Q1")
+  DimData.RokPolrocze       - klucz złożony rok+półrocze (np. 20251), PERSISTED
+  DimData.NazwaPolrocza     - nazwa półrocza z rokiem (np. "H1 2025")
+  DimData.RokMiesiac        - klucz złożony rok+miesiąc (np. 202503), PERSISTED
+  DimData.NazwaRokMiesiac   - nazwa miesiąca z rokiem (np. "marzec 2025")
+  DimData.RokTydzien        - klucz złożony rok+tydzień (np. 202512), PERSISTED
+  DimData.NazwaTygodnia     - etykieta tygodnia (np. "T12 2025")
+
+DimStacja (słownik stacji paliw)
+  DimStacja.StacjaID         - klucz główny (surrogate, IDENTITY)
+  DimStacja.KodStacji        - kod operacyjny stacji (ST001..ST024)
+  DimStacja.NazwaStacji      - nazwa handlowa stacji
+  DimStacja.Region           - region sprzedaży (Polnoc/Poludnie/Wschod/Zachod/Centrum)
+  DimStacja.Wojewodztwo      - województwo
+  DimStacja.Miasto           - miasto
+  DimStacja.KodPocztowy      - kod pocztowy
+  DimStacja.Ulica            - adres (ulica i numer)
+  DimStacja.TypStacji        - Autostradowa / Tranzytowa / Miejska / Podmiejska
+  DimStacja.KlasaStacji      - klasa wielkości stacji: A / B / C
+  DimStacja.CzyMaMyjnie      - 1 = stacja posiada myjnię
+  DimStacja.CzyMaSklep       - 1 = stacja posiada sklep
+  DimStacja.CzyMaLadowarkeEV - 1 = stacja posiada ładowarkę EV
+  DimStacja.LiczbaStanowisk  - liczba stanowisk tankowania
+  DimStacja.DataOtwarcia     - data otwarcia stacji
+
+DimProdukt (słownik produktów i usług)
+  DimProdukt.ProduktID       - klucz główny (surrogate, IDENTITY)
+  DimProdukt.KodProduktu     - kod towarowy (PL001.., SK001.., US001..)
+  DimProdukt.NazwaProduktu   - nazwa produktu / usługi
+  DimProdukt.Kategoria       - Paliwa / Napoje / Przekaski / Uslugi / Akcesoria / Tyton
+  DimProdukt.Podkategoria    - np. Napoje zimne, Gastronomia, Myjnia, Serwis
+  DimProdukt.TypPaliwa       - PB95 / PB98 / ON / LPG / AdBlue / BRAK
+  DimProdukt.JednostkaMiary  - jednostka: l / szt / usl
+  DimProdukt.CzyPaliwo       - 1 = produkt paliwowy
+  DimProdukt.Marka           - marka / wytwórca
+  DimProdukt.StawkaVAT       - stawka VAT w %
+  DimProdukt.KrajPochodzenia - kraj pochodzenia
+
+DimDostawca (słownik dostawców)
+  DimDostawca.DostawcaID      - klucz główny (surrogate, IDENTITY)
+  DimDostawca.KodDostawcy     - kod kontrahenta (DP001.., DS001.., DL001..)
+  DimDostawca.NazwaDostawcy   - nazwa firmy dostawcy
+  DimDostawca.NIP             - NIP kontrahenta
+  DimDostawca.Kraj            - kraj siedziby
+  DimDostawca.Wojewodztwo     - województwo siedziby
+  DimDostawca.Miasto          - miasto siedziby
+  DimDostawca.TypDostawcy     - Koncern paliwowy / Hurt spozywczy / Hurt napojowy /
+                                Hurt motoryzacyjny / Logistyka
+  DimDostawca.Koncern         - grupa kapitałowa
+  DimDostawca.TerminPlatnosci - termin płatności w dniach
+  DimDostawca.DataUmowy       - data podpisania umowy
+  DimDostawca.CzyAktywny      - 1 = umowa aktywna
+
+DimKlient (słownik klientów)
+  DimKlient.KlientID         - klucz główny (surrogate; ID=1 klient anonimowy)
+  DimKlient.KodKlienta       - kod klienta / karty (K000001.., F000001..)
+  DimKlient.NazwaKlienta     - imię i nazwisko (B2C) lub nazwa firmy (B2B)
+  DimKlient.TypKlienta       - Indywidualny / Firmowy / Flotowy
+  DimKlient.Segment          - B2C / B2B
+  DimKlient.PoziomLojalnosci - Brak / Braz / Srebro / Zloto / Platynowy
+  DimKlient.KartaFlotowa     - numer karty flotowej (tylko B2B)
+  DimKlient.Wojewodztwo      - województwo zamieszkania/siedziby
+  DimKlient.Miasto           - miasto
+  DimKlient.GrupaWiekowa     - 18-25 / 26-35 / 36-50 / 51-65 / 65+
+  DimKlient.Plec             - K / M / F (firma)
+  DimKlient.DataRejestracji  - data dołączenia do programu
+
+DimPracownik (słownik pracowników)
+  DimPracownik.PracownikID      - klucz główny (surrogate)
+  DimPracownik.KodPracownika    - numer etatowy (PR00011..)
+  DimPracownik.Imie             - imię
+  DimPracownik.Nazwisko         - nazwisko
+  DimPracownik.Stanowisko       - Kierownik stacji / Kierownik zmiany / Kasjer /
+                                  Sprzedawca / Serwisant
+  DimPracownik.Zmiana           - I / II / III
+  DimPracownik.Region           - region zatrudnienia
+  DimPracownik.Miasto           - miasto zatrudnienia
+  DimPracownik.NazwaStacji      - stacja zatrudnienia (denormalizacja)
+  DimPracownik.DataZatrudnienia - data zatrudnienia
+  DimPracownik.StazLata         - staż w latach
+  DimPracownik.TypUmowy         - UoP / Zlecenie / B2B
+  DimPracownik.Plec             - K / M
+  DimPracownik.NazwaPracownika  - kolumna wyliczana: Imie + ' ' + Nazwisko
+
+DimCzasDnia (słownik godzin doby)
+  DimCzasDnia.CzasDniaID         - klucz główny (surrogate)
+  DimCzasDnia.Godzina            - godzina 0-23 (klucz biznesowy, unikalny)
+  DimCzasDnia.EtykietaGodziny    - etykieta godziny ('00:00'..'23:00')
+  DimCzasDnia.NrZmiany           - numer zmiany: 1 (06-14), 2 (14-22), 3 (22-06)
+  DimCzasDnia.NazwaZmiany        - nazwa zmiany (np. 'I zmiana 06-14')
+  DimCzasDnia.PoraDnia           - 4-godzinne pasmo doby (6 pasm zgodnych ze zmianami)
+  DimCzasDnia.TypOknaRuchu       - Szczyt poranny / Miedzy szczytami / Szczyt popoludniowy / Wieczor / Noc
+  DimCzasDnia.CzySzczyt          - 1 = godziny szczytu (7-9, 16-18)
+  DimCzasDnia.CzyNoc             - 1 = 22:00-05:59
+  DimCzasDnia.CzyOknoSniadaniowe - 1 = 06:00-10:59 (kawa, śniadania)
+  DimCzasDnia.CzyGodzinyPracy    - 1 = 08:00-16:59
+  DimCzasDnia.StrefaTaryfowa     - Tania / Standardowa / Szczytowa
+
+DimPlatnosc (słownik metod płatności)
+  DimPlatnosc.PlatnoscID          - klucz główny (surrogate)
+  DimPlatnosc.KodPlatnosci        - kod metody płatności (P001..P009)
+  DimPlatnosc.NazwaMetody         - nazwa handlowa metody płatności
+  DimPlatnosc.GrupaPlatnosci      - Gotowka / Karta / Flotowa / Mobilna / Voucher / Przelew
+  DimPlatnosc.KategoriaKanalu     - Stacjonarna / Flota / Mobilna
+  DimPlatnosc.Operator            - operator / agent rozliczeniowy
+  DimPlatnosc.CzyBezgotowkowa     - 1 = płatność bezgotówkowa
+  DimPlatnosc.CzyFlotowa          - 1 = płatność flotowa (B2B)
+  DimPlatnosc.TypDokumentu        - Paragon / Faktura / Bon
+  DimPlatnosc.ProwizjaProc        - prowizja operatora w %
+  DimPlatnosc.TerminRozliczeniaDni - termin rozliczenia w dniach
+
+DimPogoda (słownik profili pogodowych)
+  DimPogoda.PogodaID        - klucz główny (surrogate)
+  DimPogoda.KodPogody       - kod profilu pogodowego (W01..W30)
+  DimPogoda.NazwaProfilu    - nazwa profilu (typ / temperatura / opad)
+  DimPogoda.TypPogody       - Sloneczna / Zachmurzona / Deszczowa / Burzowa / Sniezna / Mglista
+  DimPogoda.KategoriaTemp   - Mroz / Chlodno / Umiarkowanie / Cieplo / Upal
+  DimPogoda.PoziomOpadow    - Brak / Slabe / Umiarkowane / Intensywne
+  DimPogoda.SilaWiatru      - Slaby / Umiarkowany / Silny / Bardzo silny
+  DimPogoda.CzyOpad         - 1 = występują opady
+  DimPogoda.CzyMroz         - 1 = temperatura poniżej 0 C
+  DimPogoda.CzyUpal         - 1 = temperatura powyżej 28 C
+  DimPogoda.AlertPogodowy   - Brak / Zolty / Pomaranczowy / Czerwony
+  DimPogoda.WplywNaMyjnie   - Pozytywny / Neutralny / Negatywny
+
+DimPromocja (słownik akcji promocyjnych)
+  DimPromocja.PromocjaID         - klucz główny (surrogate)
+  DimPromocja.KodPromocji        - kod promocji (PR000 = brak promocji)
+  DimPromocja.NazwaPromocji      - nazwa akcji promocyjnej
+  DimPromocja.TypPromocji        - Rabat kwotowy / Rabat procentowy / Pakiet / Kupon /
+                                   Program lojalnosciowy / Brak
+  DimPromocja.KategoriaObjeta    - Paliwa / Sklep / Uslugi / Calosc / Brak
+  DimPromocja.KanalPromocji      - Stacja / Aplikacja / Email / Social media / Brak
+  DimPromocja.SegmentDocelowy    - B2C / B2B / Wszyscy
+  DimPromocja.PoziomRabatuProc   - poziom rabatu w %
+  DimPromocja.CzyStala           - 1 = promocja stała (ciągła)
+  DimPromocja.CzyWymagaAplikacji - 1 = wymaga użycia aplikacji
+  DimPromocja.CzyAktywna         - 1 = promocja aktywna
+
+DimUrzadzenie (słownik urządzeń stacyjnych)
+  DimUrzadzenie.UrzadzenieID        - klucz główny (surrogate)
+  DimUrzadzenie.KodUrzadzenia       - kod urządzenia (UR-001-DP01)
+  DimUrzadzenie.NazwaUrzadzenia     - nazwa urządzenia
+  DimUrzadzenie.TypUrzadzenia       - Dystrybutor paliwa / Dystrybutor AdBlue / Myjnia /
+                                      Kasa fiskalna / Ekspres do kawy / Kompresor
+  DimUrzadzenie.Producent           - producent (przypisany do jednego typu urządzeń)
+  DimUrzadzenie.Model               - model urządzenia
+  DimUrzadzenie.RokProdukcji        - rok produkcji
+  DimUrzadzenie.NazwaStacji         - stacja, na której stoi urządzenie
+  DimUrzadzenie.Region              - region stacji
+  DimUrzadzenie.CzySamoobslugowe    - 1 = urządzenie samoobsługowe
+  DimUrzadzenie.InterwalPrzegladuDni - interwał przeglądów w dniach
+  DimUrzadzenie.StatusUrzadzenia    - Sprawne / Przeglad / Awaria
+
+DimKonkurent (główny konkurent stacji)
+  DimKonkurent.KonkurentID     - klucz główny (surrogate)
+  DimKonkurent.KodKonkurenta   - kod konkurenta (K000 = brak, K001..K024)
+  DimKonkurent.NazwaKonkurenta - nazwa stacji konkurencji
+  DimKonkurent.Siec            - sieć / marka konkurenta
+  DimKonkurent.SegmentCenowy   - Premium / Sredni / Ekonomiczny / Brak
+  DimKonkurent.Wojewodztwo     - województwo
+  DimKonkurent.Miasto          - miasto
+  DimKonkurent.OdlegloscKm     - odległość od naszej stacji w km
+  DimKonkurent.CzyMaMyjnie     - 1 = konkurent ma myjnię
+  DimKonkurent.CzyMaSklep      - 1 = konkurent ma sklep
+  DimKonkurent.CzyCzynna24h    - 1 = stacja czynna 24h
+  DimKonkurent.CzyLadowarkaEV  - 1 = stacja ma ładowarkę EV
+
+DimKategoriaKosztu (wymiar techniczny kosztów operacyjnych)
+  DimKategoriaKosztu.KategoriaKosztuID - klucz główny (surrogate)
+  DimKategoriaKosztu.KategoriaKosztu   - nazwa kategorii kosztu (klucz biznesowy)
+  DimKategoriaKosztu.GrupaKosztu       - Osobowe / Lokal / Media / Ochrona / Eksploatacja
+  DimKategoriaKosztu.UdzialProc        - udział kategorii w koszcie bazowym stacji (%)
+  DimKategoriaKosztu.CzyKosztStaly     - 1 = koszt stały
+  DimKategoriaKosztu.Opis              - opis kategorii kosztu
+
+--- SŁOWNIK DANYCH - TABELE ŹRÓDŁOWE (baza ZrodloPaliwa) --------------------
+  ZrodloPaliwa.dbo.Stacje, Produkty, Dostawcy, Klienci, Pracownicy - słowniki
+     (kolumny analogiczne jak w wymiarach; Produkty dodatkowo zawiera CenaNetto
+      i KosztNetto - ceny katalogowe sklepu i usług)
+  ZrodloPaliwa.dbo.CzasDnia      - godziny doby (24 wiersze, jak DimCzasDnia)
+  ZrodloPaliwa.dbo.Platnosci     - metody płatności (KodPlatnosci, nazwa, grupa,
+                                   kanał, operator, prowizja, termin rozliczenia)
+  ZrodloPaliwa.dbo.Pogody        - profile pogodowe (kod, typ pogody, kategoria
+                                   temperatury, opady, wiatr, alert, wpływ na myjnię)
+  ZrodloPaliwa.dbo.Promocje      - akcje promocyjne (kod, nazwa, typ, kategoria,
+                                   kanał, segment, rabat %, czy stała/aktywna)
+  ZrodloPaliwa.dbo.Urzadzenia    - urządzenia stacyjne (kod, typ, producent, model,
+                                   rok produkcji, stacja, status)
+  ZrodloPaliwa.dbo.Konkurenci    - główni konkurenci stacji (kod, sieć, segment,
+                                   lokalizacja, odległość, udogodnienia)
+  ZrodloPaliwa.dbo.KategorieKosztow - kategorie kosztów (nazwa, grupa, udział %,
+                                   czy koszt stały, opis)
+  ZrodloPaliwa.dbo.Konfiguracja  - zakres dat generowanych danych (DataOd, DataDo)
+  ZrodloPaliwa.dbo.SprzedazPaliw, SprzedazSklepu, Uslugi, Dostawy,
+     StanyZbiornikow, CennikDnia - tabele transakcyjne (odpowiadają tabelom faktów;
+     zawierają klucze źródłowe, godzinę, kod płatności, kod promocji, kod pogody,
+     kod urządzenia, kod konkurenta oraz cenę i rabat w chwili sprzedaży)
+  ZrodloPaliwa.dbo.BudzetPlan, KosztyOperacyjne, StratyInwentaryzacja,
+     ProgramLojalnosciowy, AwarieSerwis, OpinieReklamacje - tabele analityczne
+     sieci (źródło dla 6 nowych tabel faktów)
+  ZrodloPaliwa.dbo.KalendarzDni, Tally, GenStacjaDzien, GenPracownikStacja,
+     GenPojemnosc, GenPogodaSezon, GenPogodaDzien, GenUrzadzenieStacja,
+     GenUrzadzenieLiczba, GenUrzadzenieWszystkie, GenPromocjaKategoria,
+     GenPromocjaLiczba - tabele pomocnicze generatora danych
+
+-------------------------------------------------------------------------------
+9. PRZYKŁADOWE ZAPYTANIA MDX
+   (pełny zestaw 26 zapytań z wynikami: raport\wyniki_zapytan_MDX.txt;
+    skrypt uruchamiający: 06_uruchom_zapytania_MDX.txt;
+    skrót na obronę: 10_demo_obrona.txt)
+-------------------------------------------------------------------------------
+
+Lista zapytań w pliku 05_zapytania_MDX.txt:
+  1. Sprzedaż paliw wg kwartałów 2025 (drilldown hierarchii Kalendarz)
+  2. Marże paliw wg typu paliwa (miary kalkulowane)
+  3. Sprzedaż paliw wg regionów - stacje autostradowe 2025
+  4. TOP 10 stacji wg sprzedaży netto ogółem 2025 (z EBITDA)
+  5. Struktura sprzedaży wg kategorii produktów 2025
+  6. Dynamika sprzedaży rok do roku 2023-2025 (PARALLELPERIOD, poziom Rok)
+  7. Sprzedaż paliw wg segmentu klienta 2025
+  8. Sprzedaż paliw wg poziomu lojalności klienta 2025
+  9. Sprzedaż w sklepie wg podkategorii 2025 (cena sztuki, wartość pozycji)
+ 10. Usługi (myjnia / serwis) wg rodzaju usługi 2025
+ 11. Stany zbiorników - stan na koniec okresu (lipiec 2025)
+ 12. Ceny PB95 vs konkurencja wg regionów 2025
+ 13. Dostawy wg typu dostawcy 2025
+ 14. Dostawy paliw wg koncernu 2025
+ 15. Sprzedaż wg dnia tygodnia 2025
+ 16. TOP 5 produktów sklepu (napoje) wg marży 2025
+ 17. Sprzedaż wg stanowiska pracownika 2025
+ 18. Ujęcie półroczne 2024-2025 (hierarchia Polrocza, klucz RokPolrocze)
+ 19. Zestawienie kluczowych wskaźników sieci wg lat (YTD, średnia krocząca)
+ 20. Profil godzinowy doby i metody płatności 2025 (CzasDnia x Platnosc)
+ 21. Wpływ pogody na myjnie, awarie i oceny/NPS 2025
+ 22. Skuteczność promocji i program lojalnościowy 2025
+ 23. Realizacja planu i KPI (KPIValue, KPIGoal, KPIStatus, KPITrend)
+ 24. Rachunek wyników: marża - koszty operacyjne = EBITDA + straty
+ 25. Ceny paliw vs główny konkurent i udział w regionie/mieście
+ 26. Awarie wg typu urządzenia (MTTR, czas reakcji, koszty, straty)
+
+Zapytanie 2 - marże paliw wg typu paliwa:
+SELECT
+    { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Koszt Zakupu],
+      [Measures].[Paliwa Marza], [Measures].[Paliwa Marza %],
+      [Measures].[Paliwa Marza na Litr] } ON COLUMNS,
+    [Produkt].[Typ paliwa].[TypPaliwa].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Zapytanie 4 - TOP 10 stacji wg sprzedaży netto ogółem w 2025:
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem],
+      [Measures].[Marza Ogolem %], [Measures].[Paliwa Ilosc Litrow],
+      [Measures].[Zysk Operacyjny EBITDA] } ON COLUMNS,
+    TOPCOUNT([Stacja].[Geograficzna].[Stacja].Members, 10,
+             [Measures].[Sprzedaz Netto Ogolem]) ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Zapytanie 6 - dynamika sprzedaży rok do roku (PARALLELPERIOD):
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Dynamika Sprzedazy R/R %],
+      [Measures].[Paliwa Srednia Wartosc Transakcji],
+      [Measures].[Paliwa Wskaznik Rabatow %] } ON COLUMNS,
+    [Data].[Kalendarz].[Rok].Members ON ROWS
+FROM [KostkaPaliwa];
+
+Zapytanie 11 - stany zbiorników na koniec okresu (lipiec 2025):
+SELECT
+    { [Measures].[Stany Sredni Stan Litrow], [Measures].[Stany Stan Na Koniec Okresu],
+      [Measures].[Stany Pojemnosc Na Koniec Okresu],
+      [Measures].[Stany Zapelnienie Sieci %], [Measures].[Stany Temperatura Srednia] } ON COLUMNS,
+    [Produkt].[Typ paliwa].[TypPaliwa].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[RokMiesiac].&[202507];
+
+Zapytanie 19 - wskaźniki całej sieci wg lat (YTD, dynamika):
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem %],
+      [Measures].[Paliwa Ilosc Litrow], [Measures].[Paliwa Litry na Transakcje],
+      [Measures].[Sklep Srednia Cena Sztuki], [Measures].[Uslugi Srednia Wartosc Zlecenia],
+      [Measures].[Dynamika Sprzedazy R/R %], [Measures].[Sprzedaz YTD] } ON COLUMNS,
+    [Data].[Kalendarz].[Rok].Members ON ROWS
+FROM [KostkaPaliwa];
+
+Zapytanie 20 - profil godzinowy i metody płatności (2025):
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Wartosc Netto],
+      [Measures].[Sklep Wartosc Netto], [Measures].[Paliwa Liczba Transakcji] } ON COLUMNS,
+    NON EMPTY [CzasDnia].[Zmiana].[PoraDnia].Members
+        * [Platnosc].[Metody platnosci].[GrupaPlatnosci].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Zapytanie 21 - wpływ pogody na myjnie, awarie i oceny klientów (2025):
+SELECT
+    { [Measures].[Uslugi Liczba Zlecen], [Measures].[Awarie Liczba Awarii],
+      [Measures].[Awarie Sredni Czas Przestoju MTTR], [Measures].[Srednia Ocena Obslugi],
+      [Measures].[Sredni NPS] } ON COLUMNS,
+    NON EMPTY [Pogoda].[Typ pogody].[TypPogody].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Zapytanie 23 - plan vs wykonanie i KPI (KPIValue / KPIStatus / KPITrend):
+WITH
+MEMBER [Measures].[KPI Marza Paliw Wartosc] AS KPIValue('Marza Paliw KPI'), FORMAT_STRING = '0.00%',
+MEMBER [Measures].[KPI Marza Paliw Status] AS KPIStatus('Marza Paliw KPI'), FORMAT_STRING = '0',
+MEMBER [Measures].[KPI Rentownosc Wartosc] AS KPIValue('Rentownosc Operacyjna KPI'), FORMAT_STRING = '0.00%',
+MEMBER [Measures].[KPI Rentownosc Status] AS KPIStatus('Rentownosc Operacyjna KPI'), FORMAT_STRING = '0'
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Budzet Plan Wartosc Netto],
+      [Measures].[Realizacja Planu %], [Measures].[Odchylenie od Planu],
+      [Measures].[KPI Marza Paliw Wartosc], [Measures].[KPI Marza Paliw Status],
+      [Measures].[KPI Rentownosc Wartosc], [Measures].[KPI Rentownosc Status] } ON COLUMNS,
+    [Stacja].[Geograficzna].[Region].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE [Data].[Kalendarz].[Rok].&[2025];
+
+Zapytanie 24 - rachunek wyników stacji (marża - koszty = EBITDA, straty):
+SELECT
+    { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem],
+      [Measures].[Koszty Kwota Netto], [Measures].[Realizacja Budżetu Kosztów %],
+      [Measures].[Zysk Operacyjny EBITDA], [Measures].[Rentowność Operacyjna %],
+      [Measures].[Straty Wartosc Straty Netto], [Measures].[Straty Udzial w Sprzedazy %] } ON COLUMNS,
+    NON EMPTY [Stacja].[Geograficzna].[Region].Members
+        * [Data].[Kalendarz].[Rok].&[2025].Children ON ROWS
+FROM [KostkaPaliwa];
+
+Zapytanie 25 - ceny PB95 wobec głównego konkurenta i udział w rynku:
+SELECT
+    { [Measures].[Ceny Srednia Sprzedazy Netto], [Measures].[Ceny Srednia Konkurencji Netto],
+      [Measures].[Ceny Odchylenie od Konkurencji %], [Measures].[Sprzedaz Netto Ogolem],
+      [Measures].[Udzial w Regionie lub Miescie %] } ON COLUMNS,
+    [Stacja].[Geograficzna].[Region].Members * [Konkurent].[Sieci].[Siec].Members ON ROWS
+FROM [KostkaPaliwa]
+WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Typ paliwa].[TypPaliwa].&[PB95]);
+
+(Wszystkie 26 zapytań z wynikami - w pliku raport\wyniki_zapytan_MDX.txt;
+ zapytania 1-26 w pliku 05_zapytania_MDX.txt.)
+
+-------------------------------------------------------------------------------
+10. STRUKTURA PLIKÓW PROJEKTU
+-------------------------------------------------------------------------------
+
+Pliki w archiwum ZIP (bez niniejszej dokumentacji - zgodnie z wymaganiami):
+  skrypty\01_skrypt_hurtowni.txt        - skrypt utworzenia hurtowni (DDL 13 wymiarów,
+                                          12 faktów, klucze, indeksy)
+  skrypty\02_skrypt_zrodla_danych.txt   - skrypt bazy źródłowej + generator danych
+  skrypty\03_skrypt_etl.txt             - skrypt ładowania (ETL: 26 procedur etl.* (25 ładujących + orkiestrator),
+                                          dziennik, orkiestrator)
+  skrypty\04_skrypt_kostki_SSAS.txt     - skrypt utworzenia bazy SSAS (PowerShell + AMO)
+  skrypty\05_zapytania_MDX.txt          - przykładowe zapytania MDX (26)
+  skrypty\06_uruchom_zapytania_MDX.txt  - uruchomienie zapytań MDX (PowerShell + ADOMD)
+  skrypty\07_skrypt_raportu_Excel.txt   - generowanie raportu Excel (PowerShell + Excel COM)
+  skrypty\08_wymagania_wstepne.txt      - nadanie uprawnień kontu usługi SSAS
+  skrypty\09_backup.txt                 - skrypt wykonania kopii zapasowych (z kompresją)
+  skrypty\10_demo_obrona.txt            - 5 zapytań na 3-minutowe demo + test ról
+  raport\Raport_OLAP_KostkaPaliwa.xlsx  - raport Excel: 15 tabel przestawnych + 15 wykresów
+                                          podłączone do kostki (14 arkuszy)
+  raport\wyniki_zapytan_MDX.txt         - wyniki wszystkich 26 zapytań MDX
+  backup\ZrodloPaliwa.bak               - kopia zapasowa bazy źródłowej
+  backup\HurtowniaPaliwa.bak            - kopia zapasowa hurtowni
+
+Dokumentacja.txt (ten plik) jest przekazywana OSOBNO, nie w archiwum ZIP.
+
+-------------------------------------------------------------------------------
+11. INSTRUKCJA URUCHOMIENIA OD ZERA
+-------------------------------------------------------------------------------
+
+Wymagania: SQL Server 2025 z usługą Analysis Services (tryb Multidimensional),
+konto z uprawnieniami sysadmin, składnik AMO (SSMS 22), Excel.
+
+Domyślna instancja: localhost\SQL2025SETAB (parametr domyślny we wszystkich
+skryptach). Na innym komputerze należy użyć nazwy hosta zamiast "localhost"
+(sqlcmd -S) oraz parametru -Instancja w skryptach 04, 06, 07.
+
+Kolejność (sqlcmd -S "localhost\SQL2025SETAB" -E -C -I -i <plik> -b):
+  1) 01_skrypt_hurtowni.txt          - tworzy bazę HurtowniaPaliwa (schemat, tabele)
+  2) 02_skrypt_zrodla_danych.txt     - tworzy bazę ZrodloPaliwa i generuje dane
+  3) 03_skrypt_etl.txt               - tworzy procedury ETL
+     EXEC etl.UruchomEtl;            - ładuje hurtownię (25 kroków: 13 wymiarów + 12 faktów, dziennik w etl.EtlLog)
+  4) 08_wymagania_wstepne.txt        - nadaje db_datareader kontu usługi SSAS
+  5) 04_skrypt_kostki_SSAS.txt       - uruchomić kopię z rozszerzeniem .ps1:
+     powershell -ExecutionPolicy Bypass -File 04_skrypt_kostki_SSAS.ps1
+     (tworzy bazę KostkaPaliwa i wykonuje ProcessFull; opcjonalnie
+      -Instancja "NAZWA_HOSTA\SQL2025SETAB", -KontoAdministratora "DOMENA\login")
+  6) 06_uruchom_zapytania_MDX.txt    - kopia .ps1, uruchamia 26 zapytań MDX
+  7) 07_skrypt_raportu_Excel.txt     - kopia .ps1, generuje raport Excel
+  8) 09_backup.txt                   - kopie zapasowe baz (katalog w zmiennej @Katalog)
+
+Uwaga: skrypty 04, 06, 07 to skrypty PowerShell (wymagają rozszerzenia .ps1 przy
+uruchamianiu) - ze względu na wymagany format TXT są zapisane z rozszerzeniem .txt
+i przed uruchomieniem wystarczy skopiować je do pliku .ps1 (po uruchomieniu
+kopie .ps1 usunąć przed spakowaniem projektu).
+
+Weryfikacja w SSMS:
+  - Hurtownia: Object Explorer -> Databases -> HurtowniaPaliwa -> Tables
+  - ETL:       SELECT * FROM HurtowniaPaliwa.etl.EtlLog ORDER BY LogID
+  - Kostka:    Object Explorer -> Analysis Services -> localhost\SQL2025SETAB
+               -> Databases -> KostkaPaliwa -> Cubes -> KostkaPaliwa
+               (New Query -> MDX, np. zapytania z pkt 9 lub 10_demo_obrona.txt)
+  - Role:      KostkaPaliwa -> Roles (Administrator, Analityk, Kierownik Regionu, Kasjer)
+
+Test idempotentności ETL:
+  EXEC HurtowniaPaliwa.etl.UruchomEtl;   -- pierwsze uruchomienie
+  SELECT COUNT(*) FROM HurtowniaPaliwa.dbo.FactSprzedazPaliw;  -- zapisz wynik
+  EXEC HurtowniaPaliwa.etl.UruchomEtl;   -- drugie uruchomienie: 0 nowych wierszy
+  SELECT COUNT(*) FROM HurtowniaPaliwa.dbo.FactSprzedazPaliw;  -- wynik bez zmian
+
+===============================================================================

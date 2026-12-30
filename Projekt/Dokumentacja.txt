@@ -369,107 +369,104 @@ Opinie Kwota Rekompensaty Netto (Sum)
 (oceny i NPS są ukryte jako sumy – nie są addytywne; służą wyłącznie jako
 licznik średnich: średnia = suma ocen / liczba ankiet)
 
- Miary bazowe są pogrupowane w foldery wywietlania (DisplayFolder):
- 01 Paliwa, 02 Sklep, 03 Uslugi, 04 Dostawy, 05 Zbiorniki,
- 06 Ceny i Konkurencja, 07 Budzet i Koszty, 08 Lojalnosc,
- 09 Awarie i Straty, 10 Jakosc, 11 Ogolem i Zysk + folder KPI.
+ Miary bazowe są pogrupowane w foldery wyświetlania (DisplayFolder):
+ 01 Paliwa, 02 Sklep, 03 Usługi, 04 Dostawy, 05 Zbiorniki,
+ 06 Ceny i Konkurencja, 07 Budżet i Koszty, 08 Lojalność,
+ 09 Awarie i Straty, 10 Jakość, 11 Ogółem i Zysk + folder KPI.
 
 7.2. MIARY KALKULOWANE MDX (52 miary, skrypt MDX w kostce)
 
-  Paliwa (folder 01 Paliwa):
-   1. [Paliwa Marza]                      = [Paliwa Wartosc Netto] - [Paliwa Koszt Zakupu]
-   2. [Paliwa Marza %]                    = [Paliwa Marza] / [Paliwa Wartosc Netto]
-   3. [Paliwa Srednia Cena za Litr]       = [Paliwa Wartosc Netto] / [Paliwa Ilosc Litrow]
-   4. [Paliwa Marza na Litr]              = [Paliwa Marza] / [Paliwa Ilosc Litrow]
-   5. [Paliwa Litry na Transakcje]        = [Paliwa Ilosc Litrow] / [Paliwa Liczba Transakcji]
-   6. [Paliwa Srednia Wartosc Transakcji] = [Paliwa Wartosc Netto] / [Paliwa Liczba Transakcji]
-   7. [Paliwa Wskaznik Rabatow %]         = [Paliwa Rabat] / ([Paliwa Wartosc Netto] + [Paliwa Rabat])
+Paliwa (folder 01 Paliwa):
+1. [Paliwa Marża]                      = [Paliwa Wartość Netto] - [Paliwa Koszt Zakupu]
+2. [Paliwa Marża %]                    = [Paliwa Marża] / [Paliwa Wartość Netto]
+3. [Paliwa Średnia Cena za Litr]       = [Paliwa Wartość Netto] / [Paliwa Ilość Litrów]
+4. [Paliwa Marża na Litr]              = [Paliwa Marża] / [Paliwa Ilość Litrów]
+5. [Paliwa Litry na Transakcję]        = [Paliwa Ilość Litrów] / [Paliwa Liczba Transakcji]
+6. [Paliwa Średnia Wartość Transakcji] = [Paliwa Wartość Netto] / [Paliwa Liczba Transakcji]
+7. [Paliwa Wskaźnik Rabatów %]         = [Paliwa Rabat] / ([Paliwa Wartość Netto] + [Paliwa Rabat])
   Sklep (folder 02 Sklep):
-   8. [Sklep Marza]                       = [Sklep Wartosc Netto] - [Sklep Koszt Towaru]
-   9. [Sklep Marza %]                     = [Sklep Marza] / [Sklep Wartosc Netto]
-  10. [Sklep Srednia Cena Sztuki]         = [Sklep Wartosc Netto] / [Sklep Ilosc Sztuk]
-  11. [Sklep Srednia Wartosc Pozycji]     = [Sklep Wartosc Netto] / [Sklep Liczba Pozycji]
+8. [Sklep Marża]                       = [Sklep Wartość Netto] - [Sklep Koszt Towaru]
+9. [Sklep Marża %]                     = [Sklep Marża] / [Sklep Wartość Netto]
+10. [Sklep Średnia Cena Sztuki]         = [Sklep Wartość Netto] / [Sklep Ilość Sztuk]
+11. [Sklep Średnia Wartość Pozycji]     = [Sklep Wartość Netto] / [Sklep Liczba Pozycji]
       (poprawka: mianownikiem jest liczba pozycji paragonu, a nie liczba sztuk;
-       nazwa [Sklep Srednia Cena Sztuki] to dawna "Srednia Wartosc Pozycji")
-  Uslugi (folder 03 Uslugi):
-  12. [Uslugi Marza]                      = [Uslugi Wartosc Netto] - [Uslugi Koszt Materialow]
-  13. [Uslugi Marza %]                    = [Uslugi Marza] / [Uslugi Wartosc Netto]
-  14. [Uslugi Sredni Czas Min]            = [Uslugi Czas Min] / [Uslugi Liczba Zlecen]
-  15. [Uslugi Srednia Wartosc Zlecenia]   = [Uslugi Wartosc Netto] / [Uslugi Liczba Zlecen]
+       nazwa [Sklep Średnia Cena Sztuki] to dawna "Średnia Wartość Pozycji")
+  Usługi (folder 03 Usługi):
+12. [Usługi Marża]                      = [Usługi Wartość Netto] - [Usługi Koszt Materiałów]
+13. [Usługi Marża %]                    = [Usługi Marża] / [Usługi Wartość Netto]
+14. [Usługi Średni Czas Min]            = [Usługi Czas Min] / [Usługi Liczba Zleceń]
+15. [Usługi Średnia Wartość Zlecenia]   = [Usługi Wartość Netto] / [Usługi Liczba Zleceń]
   Dostawy (folder 04 Dostawy):
-  16. [Dostawy Transport % Wartosci]      = [Dostawy Koszt Transportu] / [Dostawy Wartosc Netto]
-  17. [Dostawy Koszt Transportu na Litr]  = [Dostawy Koszt Transportu] / [Dostawy Ilosc]
-  Ogolem i zysk (folder 11 Ogolem i Zysk):
-  18. [Sprzedaz Netto Ogolem]             = [Paliwa Wartosc Netto] + [Sklep Wartosc Netto]
-                                            + [Uslugi Wartosc Netto]
-  19. [Marza Ogolem]                      = [Paliwa Marza] + [Sklep Marza] + [Uslugi Marza]
-  20. [Marza Ogolem %]                    = [Marza Ogolem] / [Sprzedaz Netto Ogolem]
-  21. [Udzial Paliw w Sprzedazy %]        = [Paliwa Wartosc Netto] / [Sprzedaz Netto Ogolem]
-  22. [Dynamika Sprzedazy R/R %]          = ([Sprzedaz Netto Ogolem]
-                                             - (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1,
-                                                [Data].[Kalendarz].CurrentMember), [Sprzedaz Netto Ogolem]))
-                                             / (PARALLELPERIOD(...), [Sprzedaz Netto Ogolem])
-  23. [Sprzedaz YTD]                      = AGGREGATE(PERIODSTODATE([Data].[Kalendarz].[Rok],
-                                                [Data].[Kalendarz].CurrentMember), [Sprzedaz Netto Ogolem])
-  24. [Sprzedaz Srednia Kroczaca 7D]      = AVG(LASTPERIODS(7, [Data].[Kalendarz].CurrentMember),
-                                                [Sprzedaz Netto Ogolem])
-  25. [Udzial w Regionie lub Miescie %]   = [Sprzedaz Netto Ogolem] /
+16. [Dostawy Transport % Wartości]      = [Dostawy Koszt Transportu] / [Dostawy Wartość Netto]
+17. [Dostawy Koszt Transportu na Litr]  = [Dostawy Koszt Transportu] / [Dostawy Ilość]
+  Ogółem i zysk (folder 11 Ogółem i Zysk):
+18. [Sprzedaż Netto Ogółem]             = [Paliwa Wartość Netto] + [Sklep Wartość Netto]
+                                            + [Usługi Wartość Netto]
+19. [Marża Ogółem]                      = [Paliwa Marża] + [Sklep Marża] + [Usługi Marża]
+20. [Marża Ogółem %]                    = [Marża Ogółem] / [Sprzedaż Netto Ogółem]
+21. [Udział Paliw w Sprzedaży %]        = [Paliwa Wartość Netto] / [Sprzedaż Netto Ogółem]
+22. [Dynamika Sprzedaży R/R %]          = ([Sprzedaż Netto Ogółem]
+- (PARALLELPERIOD([Data].[Kalendarz].[Rok], 1,
+                                                [Data].[Kalendarz].CurrentMember), [Sprzedaż Netto Ogółem]))
+                                             / (PARALLELPERIOD(...), [Sprzedaż Netto Ogółem])
+23. [Sprzedaż YTD]                      = AGGREGATE(PERIODSTODATE([Data].[Kalendarz].[Rok],
+                                                [Data].[Kalendarz].CurrentMember), [Sprzedaż Netto Ogółem])
+24. [Sprzedaż Średnia Krocząca 7D]      = AVG(LASTPERIODS(7, [Data].[Kalendarz].CurrentMember),
+                                                [Sprzedaż Netto Ogółem])
+25. [Udział w Regionie lub Mieście %]   = [Sprzedaż Netto Ogółem] /
                                             ([Stacja].[Geograficzna].CurrentMember.Parent,
-                                             [Sprzedaz Netto Ogolem])
+                                             [Sprzedaż Netto Ogółem])
                                              (poziom All zwraca NULL)
-  26. [Zysk Operacyjny EBITDA]            = [Marza Ogolem] - [Koszty Kwota Netto]
-  27. [Rentownosc Operacyjna %]           = [Zysk Operacyjny EBITDA] / [Sprzedaz Netto Ogolem]
+26. [Zysk Operacyjny EBITDA]            = [Marża Ogółem] - [Koszty Kwota Netto]
+27. [Rentowność Operacyjna %]           = [Zysk Operacyjny EBITDA] / [Sprzedaż Netto Ogółem]
   Zbiorniki (folder 05 Zbiorniki):
-  28. [Stany Sredni Stan Litrow]          = [Stany Stan Litrow] / [Stany Liczba Pomiarow]
-  29. [Stany Temperatura Srednia]         = [Stany Temperatura] / [Stany Liczba Pomiarow]
-  30. [Stany Stan Na Koniec Okresu]       = SUM(TAIL(NONEMPTY(DESCENDANTS([Data].[Kalendarz].CurrentMember,
+28. [Stany Średni Stan Litrów]          = [Stany Stan Litrów] / [Stany Liczba Pomiarów]
+29. [Stany Temperatura Średnia]         = [Stany Temperatura] / [Stany Liczba Pomiarów]
+30. [Stany Stan Na Koniec Okresu]       = SUM(TAIL(NONEMPTY(DESCENDANTS([Data].[Kalendarz].CurrentMember,
                                                 [Data].[Kalendarz].[Data]), [Stany Stan Litrow]), 1),
                                                 [Stany Stan Litrow])
-  31. [Stany Pojemnosc Na Koniec Okresu]  = analogicznie na mierze [Stany Pojemnosc Sum]
-  32. [Stany Zapelnienie Sieci %]         = [Stany Stan Na Koniec Okresu]
-                                            / [Stany Pojemnosc Na Koniec Okresu]
-  33. [Stany Zapelnienie %]               = [Stany Zapelnienie Sieci %]
-      (poprawka bledu: poprzednio sredni stan / MAX(pojemnosc) zawyzal wynik)
+31. [Stany Pojemność Na Koniec Okresu]  = analogicznie na mierze [Stany Pojemność Sum]
+32. [Stany Zapełnienie Sieci %]         = [Stany Stan Na Koniec Okresu]
+                                            / [Stany Pojemność Na Koniec Okresu]
+33. [Stany Zapełnienie %]               = [Stany Zapełnienie Sieci %]
+      (poprawka błędu: poprzednio średni stan / MAX(pojemność) zawyżał wynik)
   Ceny i konkurencja (folder 06 Ceny i Konkurencja):
-  34. [Ceny Srednia Sprzedazy Netto]      = [Ceny Sprzedazy Netto] / [Ceny Liczba Pomiarow]
-  35. [Ceny Srednia Zakupu Netto]         = [Ceny Zakupu Netto] / [Ceny Liczba Pomiarow]
-  36. [Ceny Srednia Konkurencji Netto]    = [Ceny Konkurencji Netto] / [Ceny Liczba Pomiarow]
-  37. [Ceny Marza Jednostkowa]            = ([Ceny Sprzedazy Netto] - [Ceny Zakupu Netto])
-                                            / [Ceny Liczba Pomiarow]
-  38. [Ceny Odchylenie od Konkurencji %]  = ([Ceny Sprzedazy Netto] - [Ceny Konkurencji Netto])
+34. [Ceny Średnia Sprzedaży Netto]      = [Ceny Sprzedaży Netto] / [Ceny Liczba Pomiarów]
+35. [Ceny Średnia Zakupu Netto]         = [Ceny Zakupu Netto] / [Ceny Liczba Pomiarów]
+36. [Ceny Średnia Konkurencji Netto]    = [Ceny Konkurencji Netto] / [Ceny Liczba Pomiarów]
+37. [Ceny Marża Jednostkowa]            = ([Ceny Sprzedaży Netto] - [Ceny Zakupu Netto])
+                                            / [Ceny Liczba Pomiarów]
+38. [Ceny Odchylenie od Konkurencji %]  = ([Ceny Sprzedaży Netto] - [Ceny Konkurencji Netto])
                                             / [Ceny Konkurencji Netto]
-  Budzet i koszty (folder 07 Budzet i Koszty):
-  39. [Realizacja Planu %]                = [Sprzedaz Netto Ogolem] / [Budzet Plan Wartosc Netto]
-  40. [Odchylenie od Planu]               = [Sprzedaz Netto Ogolem] - [Budzet Plan Wartosc Netto]
-  41. [Odchylenie Planu %]                = [Odchylenie od Planu] / [Budzet Plan Wartosc Netto]
-  42. [Realizacja Marzy Plan %]           = [Marza Ogolem] / [Budzet Plan Marza]
-  43. [Realizacja Budzetu Kosztow %]      = [Koszty Kwota Netto] / [Koszty Kwota Plan Netto]
-  Lojalnosc (folder 08 Lojalnosc):
-  44. [Wspolczynnik Spalania Punktow %]   = [Lojalnosc Punkty Wydane] / [Lojalnosc Punkty Naliczone]
-  45. [Srednia Wartosc Nagrody]           = [Lojalnosc Wartosc Nagrody Netto] / [Lojalnosc Liczba Operacji]
+  Budżet i koszty (folder 07 Budżet i Koszty):
+39. [Realizacja Planu %]                = [Sprzedaż Netto Ogółem] / [Budzet Plan Wartość Netto]
+40. [Odchylenie od Planu]               = [Sprzedaż Netto Ogółem] - [Budzet Plan Wartość Netto]
+41. [Odchylenie Planu %]                = [Odchylenie od Planu] / [Budzet Plan Wartość Netto]
+42. [Realizacja Marży Plan %]           = [Marża Ogółem] / [Budzet Plan Marża]
+43. [Realizacja Budżetu Kosztów %]      = [Koszty Kwota Netto] / [Koszty Kwota Plan Netto]
+  Lojalność (folder 08 Lojalność):
+44. [Współczynnik Spalania Punktów %]   = [Lojalność Punkty Wydane] / [Lojalność Punkty Naliczone]
+45. [Średnia Wartość Nagrody]           = [Lojalność Wartość Nagrody Netto] / [Lojalność Liczba Operacji]
   Awarie i straty (folder 09 Awarie i Straty):
-  46. [Awarie Sredni Czas Przestoju MTTR] = [Awarie Czas Przestoju Min] / [Awarie Liczba Awarii]
-  47. [Awarie Sredni Czas Reakcji]        = [Awarie Czas Reakcji Min] / [Awarie Liczba Awarii]
-  48. [Straty Udzial w Sprzedazy %]       = [Straty Wartosc Straty Netto] / [Sprzedaz Netto Ogolem]
-  Jakosc (folder 10 Jakosc):
-  49. [Srednia Ocena Obslugi]             = [Opinie Ocena Obslugi] / [Opinie Liczba Ankiet]
-  50. [Srednia Ocena Czystosci]           = [Opinie Ocena Czystosci] / [Opinie Liczba Ankiet]
-  51. [Sredni NPS]                        = [Opinie Wynik NPS] / [Opinie Liczba Ankiet]
-  52. [Sredni Czas Rozpatrzenia Rekl Min] = [Opinie Czas Rozpatrzenia Min] / [Opinie Liczba Zgloszen]
+46. [Awarie Średni Czas Przestoju MTTR] = [Awarie Czas Przestoju Min] / [Awarie Liczba Awarii]
+47. [Awarie Średni Czas Reakcji]        = [Awarie Czas Reakcji Min] / [Awarie Liczba Awarii]
+48. [Straty Udział w Sprzedaży %]       = [Straty Wartość Straty Netto] / [Sprzedaż Netto Ogółem]
+  Jakość (folder 10 Jakość):
+49. [Średnia Ocena Obsługi]             = [Opinie Ocena Obsługi] / [Opinie Liczba Ankiet]
+50. [Średnia Ocena Czystości]           = [Opinie Ocena Czystości] / [Opinie Liczba Ankiet]
+51. [Średni NPS]                        = [Opinie Wynik NPS] / [Opinie Liczba Ankiet]
+52. [Średni Czas Rozpatrzenia Rekl Min] = [Opinie Czas Rozpatrzenia Min] / [Opinie Liczba Zgłoszeń]
 
- Wszystkie miary dzielone zabezpieczono funkcja IIF(ISEMPTY(...) OR ... = 0, NULL, ...).
- Miary maja ustawione formatowanie (FORMAT_STRING) i foldery wyswietlania.
-
- KPI (4 obiekty CREATE KPI, folder KPI):
-  - [Marza Paliw KPI]                - wartosc [Paliwa Marza %], cel 7,5%,
-                                       status 1/0/-1 (>=7,5% / >=7,0% / ponizej), trend r/r
-  - [Realizacja Planu Sprzedazy KPI] - wartosc [Realizacja Planu %], cel 100%,
-                                       status 1/0/-1 (>=100% / >=95% / ponizej), trend r/r
-  - [Zapelnienie Zbiornikow KPI]     - wartosc [Stany Zapelnienie Sieci %], cel 65%,
-                                       status 1 w pasmie 40-85%, 0 w 30-40% lub 85-92%, -1 poza
-  - [Rentownosc Operacyjna KPI]      - wartosc [Rentownosc Operacyjna %], cel 3,2%
-                                       (dobrany do wygenerowanych danych - stacje klasy A/B/C
-                                        roznia sie kosztami stalymi, wiec statusy sa zroznicowane)
+KPI (4 obiekty CREATE KPI, folder KPI):
+- [Marża Paliw KPI]                – wartość [Paliwa Marża %], cel 7,5%,
+                                       status 1/0/-1 (>=7,5% / >=7,0% / poniżej), trend r/r
+- [Realizacja Planu Sprzedaży KPI] – wartość [Realizacja Planu %], cel 100%,
+                                       status 1/0/-1 (>=100% / >=95% / poniżej), trend r/r
+- [Zapełnienie Zbiorników KPI]     – wartość [Stany Zapełnienie Sieci %], cel 65%,
+                                       status 1 w paśmie 40–85%, 0 w 30–40% lub 85–92%, -1 poza
+- [Rentowność Operacyjna KPI]      – wartość [Rentowność Operacyjna %], cel 3,2%
+                                       (dobrany do wygenerowanych danych – stacje klasy A/B/C
+                                        różnią się kosztami stałymi, więc statusy są zróżnicowane)
 
  Zbiory nazwane (3 obiekty CREATE SET):
   - [Top 5 Stacji wg EBITDA]              - TOPCOUNT stacji po [Zysk Operacyjny EBITDA]
