@@ -570,11 +570,6 @@ Paliwa (folder 01 Paliwa):
    Straty Inwentaryzacja   Data, Stacja, Produkt, Pracownik
    Opinie Reklamacje       Data, CzasDnia, Stacja, Klient, Pracownik, Pogoda
 
- Każda grupa miar jest powiązana z wymiarami przez wymiarowanie regularne
- (RegularMeasureGroupDimension) z atrybutem ziarna = atrybut kluczowy wymiaru.
- Wymiary niezwiązane z daną grupą miar zwracają w zapytaniach wartość pustą dla
- jej miar.
-
 7.5. ROLE I ZESTAW UPRAWNIEŃ
 
  W bazie KostkaPaliwa zdefiniowano 4 role:
@@ -613,18 +608,7 @@ Paliwa (folder 01 Paliwa):
       - awarie: Awarie Koszt Naprawy Netto, Awarie Szacowana Strata Netto,
       - jakość: Opinie Kwota Rekompensaty Netto.
 
- Uwaga techniczna: w SSAS Multidimensional członkiem roli może być wyłącznie
- istniejące konto systemu Windows/domeny. Skrypt 04 przyjmuje parametr
- -KontoDemonstracyjne (jedno konto testowe dla ról Analityk / Kierownik Regionu /
- Kasjer) oraz -KontoAdministratora; domyślnie role pozostają bez członków
- i dodaje się je w SSMS: Database KostkaPaliwa -> Roles -> Members. Docelowe
- przypisanie: Analityk - analitycy, Kierownik Regionu - kierownicy sprzedaży,
- Kasjer - personel stacji.
-
--------------------------------------------------------------------------------
 8. SŁOWNIK DANYCH
-   (opis kolumn faktów i wymiarów)
--------------------------------------------------------------------------------
 
 --- TABELE FAKTÓW ------------------------------------------------------------
 
@@ -999,6 +983,7 @@ DimKategoriaKosztu (wymiar techniczny kosztów operacyjnych)
   DimKategoriaKosztu.Opis              - opis kategorii kosztu
 
 --- SŁOWNIK DANYCH - TABELE ŹRÓDŁOWE (baza ZrodloPaliwa) --------------------
+
   ZrodloPaliwa.dbo.Stacje, Produkty, Dostawcy, Klienci, Pracownicy - słowniki
      (kolumny analogiczne jak w wymiarach; Produkty dodatkowo zawiera CenaNetto
       i KosztNetto - ceny katalogowe sklepu i usług)
@@ -1029,12 +1014,7 @@ DimKategoriaKosztu (wymiar techniczny kosztów operacyjnych)
      #GenPromocjaKategoria, #GenPromocjaLiczba) - tabele tymczasowe w skrypcie
      02b_skrypt_generowania_danych.txt (nie są obiektami bazy źródłowej)
 
--------------------------------------------------------------------------------
 9. PRZYKŁADOWE ZAPYTANIA MDX
-   (pełny zestaw 26 zapytań z wynikami: raport\wyniki_zapytan_MDX.txt;
-    skrypt uruchamiający: 06_uruchom_zapytania_MDX.txt;
-    skrót na obronę: 10_demo_obrona.txt)
--------------------------------------------------------------------------------
 
 Lista zapytań w pliku 05_zapytania_MDX.txt:
   1. Sprzedaż paliw wg kwartałów 2025 (drilldown hierarchii Kalendarz)
@@ -1164,4 +1144,3 @@ WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Typ paliwa].[TypPaliwa].&[PB
 (Wszystkie 26 zapytań z wynikami - w pliku raport\wyniki_zapytan_MDX.txt;
  zapytania 1-26 w pliku 05_zapytania_MDX.txt.)
 
-===============================================================================
