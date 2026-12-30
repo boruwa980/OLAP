@@ -1,20 +1,5 @@
-/* ============================================================================
-   PROJEKT OLAP - SIEC STACJI PALIW "PetroNet"
-   Plik: 08_wymagania_wstepne.txt
-   Skrypt przygotowania uprawnien dla konta uslugi SSAS (wymagane do przetwarzania kostki)
-   Instancja: localhost\SQL2025SETAB  (parametr domyslny; patrz uwaga o nazwie hosta)
-   ============================================================================ */
+-- 08 - uprawnienia konta uslugi SSAS do hurtowni
 
-/* UWAGA (parametryzacja instancji):
-   Wszystkie skrypty (01-10) uzywaja domyslnej nazwy wystapienia localhost\SQL2025SETAB.
-   Na innym komputerze wystarczy podmienic nazwe hosta (np. NAZWA_HOSTA\SQL2025SETAB):
-     - sqlcmd -S "localhost\SQL2025SETAB" (lub -S "NAZWA_HOSTA\SQL2025SETAB")
-     - skrypty 04, 06, 07 przyjmuja parametr -Instancja "NAZWA_HOSTA\SQL2025SETAB"
-   Konto uslugi SSAS ma postac NT Service\MSOLAP$<NAZWA_INSTANCJI> - ponizszy skrypt
-   tworzy login i uzytkownika dla wystapienia o nazwie SQL2025SETAB na biezacym serwerze. */
-
-/* konto uslugi SSAS (Multidimensional) musi miec dostep do hurtowni przy przetwarzaniu kostki
-   (data source w kostce uzywa impersonacji konta uslugi SSAS - ImpersonateServiceAccount) */
 IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'NT Service\MSOLAP$SQL2025SETAB')
     CREATE LOGIN [NT Service\MSOLAP$SQL2025SETAB] FROM WINDOWS;
 GO
@@ -22,19 +7,5 @@ USE HurtowniaPaliwa;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'NT Service\MSOLAP$SQL2025SETAB')
     CREATE USER [NT Service\MSOLAP$SQL2025SETAB] FOR LOGIN [NT Service\MSOLAP$SQL2025SETAB];
-/* rola na poziomie bazy danych - obejmuje automatycznie wszystkie tabele (rowniez dodane
-   w rozszerzeniu do 12 wymiarow i 12 faktow), bez koniecznosci nadawania SELECT per tabela */
 ALTER ROLE db_datareader ADD MEMBER [NT Service\MSOLAP$SQL2025SETAB];
-GO
-
-/* kontrola: czy konto uslugi SSAS ma nadany odczyt i czy widzi wszystkie tabele hurtowni */
-SELECT pr.name AS Konto, r.name AS Rola
-FROM sys.database_role_members rm
-JOIN sys.database_principals pr ON pr.principal_id = rm.member_principal_id
-JOIN sys.database_principals r  ON r.principal_id  = rm.role_principal_id
-WHERE r.name = 'db_datareader';
-
-SELECT COUNT(*) AS LiczbaTabelHurtowni
-FROM sys.tables
-WHERE schema_id = SCHEMA_ID('dbo');
 GO

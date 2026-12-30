@@ -1,12 +1,4 @@
-# ============================================================================
-# PROJEKT OLAP - SIEC STACJI PALIW
-# Plik: 06_uruchom_zapytania_MDX.txt  (PowerShell + ADOMD.NET)
-# Uruchamia wszystkie zapytania z pliku 05_zapytania_MDX.txt (26 zapytan)
-# i zapisuje wyniki do raport\wyniki_zapytan_MDX.txt
-# Uruchomienie (kopia z rozszerzeniem .ps1):
-#   powershell -ExecutionPolicy Bypass -File 06_uruchom_zapytania_MDX.ps1
-#   powershell -ExecutionPolicy Bypass -File 06_uruchom_zapytania_MDX.ps1 -Instancja "NAZWA_HOSTA\SQL2025SETAB"
-# ============================================================================
+# 06 - uruchomienie zapytan MDX (05 -> wyniki_zapytan_MDX.txt)
 
 param(
     [string]$Instancja = 'localhost\SQL2025SETAB'

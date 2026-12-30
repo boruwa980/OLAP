@@ -1,19 +1,9 @@
-/* ============================================================================
-   PROJEKT OLAP - SIEC STACJI PALIW "PetroNet"
-   Plik: 09_backup.txt
-   Skrypt wykonania kopii zapasowych bazy zrodlowej i hurtowni
-   Instancja: localhost\SQL2025SETAB  (parametr domyslny)
-   Wynik: <Katalog>\ZrodloPaliwa.bak, <Katalog>\HurtowniaPaliwa.bak
-   Kompresja: WITH COMPRESSION jest wlaczana automatycznie, gdy edycja SQL Server
-   ja obsluguje (Standard/Enterprise/Developer). W SQL Server Express kompresja
-   nie jest dostepna - skrypt wtedy tworzy kopie bez kompresji (fallback).
-   ============================================================================ */
+-- 09 - kopie zapasowe baz ZrodloPaliwa i HurtowniaPaliwa
 
-DECLARE @Katalog NVARCHAR(400) = N'C:\OLAP\Projekt\backup\';   -- <<UZUPELNIJ: katalog na serwerze SQL (musi istniec)>>, MUSI konczyc sie znakiem '\'
+DECLARE @Katalog NVARCHAR(400) = N'C:\OLAP\Projekt\backup\';
 DECLARE @PlikZrodlo NVARCHAR(500) = @Katalog + N'ZrodloPaliwa.bak';
 DECLARE @PlikHurtownia NVARCHAR(500) = @Katalog + N'HurtowniaPaliwa.bak';
 
-/* kompresja kopii: dostepna poza edycja Express */
 DECLARE @Edycja NVARCHAR(100) = CAST(SERVERPROPERTY('Edition') AS NVARCHAR(100));
 DECLARE @Kompresja BIT = CASE WHEN @Edycja LIKE N'%Express%' THEN 0 ELSE 1 END;
 DECLARE @Opcje NVARCHAR(200) = CASE WHEN @Kompresja = 1 THEN N'INIT, COMPRESSION, STATS = 50' ELSE N'INIT, STATS = 50' END;
@@ -28,30 +18,4 @@ SET @Sql = N'BACKUP DATABASE HurtowniaPaliwa TO DISK = @p WITH ' + @Opcje;
 EXEC sp_executesql @Sql, N'@p NVARCHAR(500)', @p = @PlikHurtownia;
 GO
 
-/* rozmiary wykonanych kopii w MB (z historii msdb) */
-;WITH Ostatnie AS (
-    SELECT bs.database_name, bs.backup_finish_date,
-           bs.backup_size, bs.compressed_backup_size, bms.is_compressed,
-           mf.physical_device_name,
-           ROW_NUMBER() OVER (PARTITION BY bs.database_name ORDER BY bs.backup_finish_date DESC) AS Rn
-    FROM msdb.dbo.backupset bs
-    JOIN msdb.dbo.backupmediaset bms   ON bms.media_set_id = bs.media_set_id
-    OUTER APPLY (SELECT TOP 1 f.physical_device_name FROM msdb.dbo.backupmediafamily f
-                 WHERE f.media_set_id = bs.media_set_id) mf
-    WHERE bs.database_name IN ('ZrodloPaliwa', 'HurtowniaPaliwa')
-      AND bs.type = 'D'
-)
-SELECT database_name                                     AS Baza,
-       CONVERT(varchar(19), backup_finish_date, 120)     AS DataKopii,
-       CAST(backup_size / 1048576.0 AS DECIMAL(12,2))    AS RozmiarMB,
-       CAST(compressed_backup_size / 1048576.0 AS DECIMAL(12,2)) AS RozmiarPoKompresjiMB,
-       is_compressed                                     AS CzySkompresowana,
-       physical_device_name                              AS Plik
-FROM Ostatnie
-WHERE Rn = 1
-ORDER BY Baza;
-
-/* przywrocenie kopii (w razie potrzeby):
-RESTORE DATABASE ZrodloPaliwa   FROM DISK = N'<Katalog>\ZrodloPaliwa.bak'   WITH REPLACE, STATS = 50;
-RESTORE DATABASE HurtowniaPaliwa FROM DISK = N'<Katalog>\HurtowniaPaliwa.bak' WITH REPLACE, STATS = 50;
-*/
+-- Przywrocenie: RESTORE DATABASE ... WITH REPLACE;

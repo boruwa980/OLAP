@@ -1,16 +1,4 @@
-/* ============================================================================
-   PROJEKT OLAP - SIEC STACJI PALIW "PetroNet"
-   Plik: 10_demo_obrona.txt
-   Skrot demonstracyjny na obrone (3 minuty) - 5 zapytan MDX + test rol
-   Kostka: [KostkaPaliwa], instancja: localhost\SQL2025SETAB
-   Uruchamianie: SSMS (Analysis Services MDX Query) lub skrypt ADOMD
-   (06_uruchom_zapytania_MDX.txt pokazuje, jak wykonac zapytanie z pliku).
-   ============================================================================ */
-
-/* ----------------------------------------------------------------------------
-   DEMO 1 (30 s): Ranking stacji + udzial w regionie/miescie
-   Miary: EBITDA (marza - koszty operacyjne) oraz udzial stacji w miescie (%)
-   ---------------------------------------------------------------------------- */
+/* DEMO 1: Ranking stacji + udzial w regionie/miescie */
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Zysk Operacyjny EBITDA],
       [Measures].[Rentownosc Operacyjna %], [Measures].[Udzial w Regionie lub Miescie %] } ON COLUMNS,
@@ -18,10 +6,7 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
 
-/* ----------------------------------------------------------------------------
-   DEMO 2 (30 s): Sprzedaz YTD i dynamika rok do roku (time intelligence)
-   PARALLELPERIOD liczy poprzedni rok, PERIODSTODATE - narastajaco od stycznia
-   ---------------------------------------------------------------------------- */
+/* DEMO 2: Sprzedaz YTD i dynamika r/r */
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Sprzedaz YTD],
       [Measures].[Dynamika Sprzedazy R/R %] } ON COLUMNS,
@@ -29,11 +14,7 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
 
-/* ----------------------------------------------------------------------------
-   DEMO 3 (30 s): Stany na koniec okresu vs sredni stan dzienny (zbiorniki)
-   Roznica pokazuje, dlaczego wskaznik zapelnienia liczony jest na ostatni
-   dzien okresu, a nie jako srednia z calego okresu
-   ---------------------------------------------------------------------------- */
+/* DEMO 3: Stany zbiornikow: stan na koniec okresu vs sredni */
 SELECT
     { [Measures].[Stany Sredni Stan Litrow], [Measures].[Stany Stan Na Koniec Okresu],
       [Measures].[Stany Pojemnosc Na Koniec Okresu], [Measures].[Stany Zapelnienie Sieci %] } ON COLUMNS,
@@ -41,9 +22,7 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[RokMiesiac].&[202507];
 
-/* ----------------------------------------------------------------------------
-   DEMO 4 (30 s): KPI i EBITDA wg regionow (KPIValue / KPIStatus / KPITrend)
-   ---------------------------------------------------------------------------- */
+/* DEMO 4: KPI i EBITDA wg regionow */
 WITH
 MEMBER [Measures].[KPI Marza Paliw Wartosc] AS KPIValue('Marza Paliw KPI'), FORMAT_STRING = '0.00%',
 MEMBER [Measures].[KPI Marza Paliw Status] AS KPIStatus('Marza Paliw KPI'), FORMAT_STRING = '0',
@@ -60,28 +39,7 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE [Data].[Kalendarz].[Rok].&[2025];
 
-/* ----------------------------------------------------------------------------
-   DEMO 5 (30 s): Zbior nazwany + KPI + test rol
-   a) zbior nazwany [Top 5 Stacji wg EBITDA]:
-      SELECT { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Zysk Operacyjny EBITDA] } ON COLUMNS,
-             [Top 5 Stacji wg EBITDA] ON ROWS
-      FROM [KostkaPaliwa] WHERE [Data].[Kalendarz].[Rok].&[2025];
-
-   b) test roli Kierownik Regionu (AllowedSet = Polnoc + Zachod, EnableVisualTotals = true):
-      w Excelu: Dane -> Polaczenia -> wlasciwosci polaczenia -> definicja -> dodaj
-      "Roles=Kierownik Regionu" do connection stringu (lub w SSMS: prawy przycisk na
-      polaczeniu -> Zmien role). Oczekiwany efekt: lista stacji zawiera wylacznie
-      regiony Polnoc i Zachod, a sumy sa liczone tylko z tych regionow.
-
-   c) test roli Kasjer (ograniczenie na komorkach):
-      polaczenie z "Roles=Kasjer" - miary kosztowe i marze (Paliwa Koszt Zakupu,
-      Sklep Koszt Towaru, Koszty Kwota Netto, Marza Ogolem, Zysk Operacyjny EBITDA,
-      Rentownosc Operacyjna %) zwracaja #N/A / brak dostepu, natomiast ilosci,
-      wartosci sprzedazy netto/brutto, liczba transakcji, godziny i pogoda sa dostepne.
-
-   Kontrola po stronie serwera (SSMS, baza KostkaPaliwa -> Roles):
-      Administrator | Analityk | Kierownik Regionu | Kasjer
-   ---------------------------------------------------------------------------- */
+/* DEMO 5: Zbior nazwany + test rol (Kierownik Regionu, Kasjer) */
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Zysk Operacyjny EBITDA] } ON COLUMNS,
     [Top 5 Stacji wg EBITDA] ON ROWS

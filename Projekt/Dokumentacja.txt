@@ -19,8 +19,7 @@ Lp.  Element projektu                                                   Punkty
  5   System analityczny zbudowany prawidłowo (działa z hurtownią):
      SSAS MDX = 2 x punkty za hurtownię = 2 x 7 pkt                      14
  6   Miara kalkulowana MDX (w kostce jest 52 miary kalkulowane)         + 1
- 7   Terminowość: oddanie wcześniej niż 5 dni przed egzaminem           + 1
-     (projekt oddany 27.12.2026 - termin ostateczny 8 zjazd)
+ 7   Uznaniowe - za fajny projekt :)                                    + 1
 ---  ---------------------------------------------------------------   ------
      RAZEM OCZEKIWANE PUNKTY:                                            24
 
