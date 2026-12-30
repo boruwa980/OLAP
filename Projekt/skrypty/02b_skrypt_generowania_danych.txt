@@ -1,53 +1,20 @@
-/* ============================================================================
-   PROJEKT OLAP - SIEĆ STACJI PALIW "PetroNet"
-   Plik: 02_skrypt_zrodla_danych.txt
-   Skrypt utworzenia BAZY ZRODLOWEJ + generator danych transakcyjnych
-   Baza: ZrodloPaliwa (system sprzedazowy sieci stacji paliw "PetroNet")
-   Instancja: localhost\SQL2025SETAB  (parametr domyslny)
-   Dane: 2023-01-01 .. 2025-12-31 (3 pelne lata)
-   Zakres: 12 wymiarow (slownikow) + 6 tabel transakcyjnych systemu zrodlowego
-           + 6 tabel analitycznych generowanych na potrzeby rozszerzonej hurtowni
-   ============================================================================ */
-
-IF DB_ID('ZrodloPaliwa') IS NOT NULL
-BEGIN
-    ALTER DATABASE ZrodloPaliwa SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-    DROP DATABASE ZrodloPaliwa;
-END
-GO
-CREATE DATABASE ZrodloPaliwa;
-GO
+-- Generator danych zrodlowych ZrodloPaliwa
 USE ZrodloPaliwa;
 GO
 
-/* ============================================================================
-   1. TABELE ZRODLOWE (odwzorowanie systemu operacyjnego)
-   ============================================================================ */
-CREATE TABLE dbo.Konfiguracja (
-    DataOd DATE NOT NULL,
-    DataDo DATE NOT NULL
-);
 INSERT INTO dbo.Konfiguracja VALUES ('2023-01-01','2025-12-31');
 GO
 
-/* ============================================================================
-   FUNKCJE PSEUDOLOSOWE (deterministyczne, oparte na MD5)
-   Uwaga: CHECKSUM(...) w SQL Server ma zdegenerowane dolne bity (np. % 24 dawalo
-   tylko 3 wartosci), dlatego losowanie opieramy na skrocie MD5 z klucza wiersza.
-   ============================================================================ */
 CREATE FUNCTION dbo.fnRnd (@klucz NVARCHAR(4000))
 RETURNS BIGINT
 WITH SCHEMABINDING
 AS
 BEGIN
-    /* 52 bity skrobu MD5 -> liczba z zakresu 0 .. 4,5e15 (rownomierny rozklad) */
+
     RETURN CONVERT(BIGINT, SUBSTRING(HASHBYTES('MD5', @klucz), 1, 8)) & CAST(4503599627370495 AS BIGINT);
 END
 GO
 
-/* Mapowanie rownomiernej liczby 0-99 na godzine doby wg profilu ruchu:
-   'P' = paliwa (szczyt 7-9 i 16-18), 'S' = sklep (poranny szczyt kawy),
-   'U' = uslugi (myjnia - godziny dzienne). B - granica skumulowanego rozkladu. */
 CREATE FUNCTION dbo.fnGodzina (@r INT, @profil CHAR(1))
 RETURNS TINYINT
 WITH SCHEMABINDING
@@ -76,416 +43,78 @@ BEGIN
 END
 GO
 
-CREATE TABLE dbo.Stacje (
-    StacjaID         INT IDENTITY(1,1) PRIMARY KEY,
-    KodStacji        NVARCHAR(10) NOT NULL UNIQUE,
-    NazwaStacji      NVARCHAR(60) NOT NULL,
-    Region           NVARCHAR(30) NOT NULL,
-    Wojewodztwo      NVARCHAR(30) NOT NULL,
-    Miasto           NVARCHAR(40) NOT NULL,
-    KodPocztowy      NVARCHAR(10) NOT NULL,
-    Ulica            NVARCHAR(60) NOT NULL,
-    TypStacji        NVARCHAR(20) NOT NULL,
-    KlasaStacji      NVARCHAR(5)  NOT NULL,
-    CzyMaMyjnie      BIT NOT NULL,
-    CzyMaSklep       BIT NOT NULL,
-    CzyMaLadowarkeEV BIT NOT NULL,
-    LiczbaStanowisk  TINYINT NOT NULL,
-    DataOtwarcia     DATE NOT NULL
-);
+DROP TABLE IF EXISTS #KalendarzDni;
+DROP TABLE IF EXISTS #Tally;
+DROP TABLE IF EXISTS #GenStacjaDzien;
+DROP TABLE IF EXISTS #GenPracownikStacja;
+DROP TABLE IF EXISTS #GenPojemnosc;
+DROP TABLE IF EXISTS #GenPogodaSezon;
+DROP TABLE IF EXISTS #GenPogodaDzien;
+DROP TABLE IF EXISTS #GenUrzadzenieStacja;
+DROP TABLE IF EXISTS #GenUrzadzenieLiczba;
+DROP TABLE IF EXISTS #GenUrzadzenieWszystkie;
+DROP TABLE IF EXISTS #GenPromocjaKategoria;
+DROP TABLE IF EXISTS #GenPromocjaLiczba;
 
-CREATE TABLE dbo.Produkty (
-    ProduktID       INT IDENTITY(1,1) PRIMARY KEY,
-    KodProduktu     NVARCHAR(15) NOT NULL UNIQUE,
-    NazwaProduktu   NVARCHAR(60) NOT NULL,
-    Kategoria       NVARCHAR(30) NOT NULL,
-    Podkategoria    NVARCHAR(30) NOT NULL,
-    TypPaliwa       NVARCHAR(15) NOT NULL,
-    JednostkaMiary  NVARCHAR(5)  NOT NULL,
-    CzyPaliwo       BIT NOT NULL,
-    Marka           NVARCHAR(30) NOT NULL,
-    StawkaVAT       DECIMAL(4,2) NOT NULL,
-    KrajPochodzenia NVARCHAR(30) NOT NULL,
-    CenaNetto       DECIMAL(8,2) NOT NULL,   -- cena katalogowa (sklep / uslugi)
-    KosztNetto      DECIMAL(8,2) NOT NULL    -- koszt nabycia (sklep / uslugi)
-);
-
-CREATE TABLE dbo.Dostawcy (
-    DostawcaID      INT IDENTITY(1,1) PRIMARY KEY,
-    KodDostawcy     NVARCHAR(10) NOT NULL UNIQUE,
-    NazwaDostawcy   NVARCHAR(60) NOT NULL,
-    NIP             NVARCHAR(15) NOT NULL,
-    Kraj            NVARCHAR(30) NOT NULL,
-    Wojewodztwo     NVARCHAR(30) NOT NULL,
-    Miasto          NVARCHAR(40) NOT NULL,
-    TypDostawcy     NVARCHAR(25) NOT NULL,
-    Koncern         NVARCHAR(30) NOT NULL,
-    TerminPlatnosci TINYINT NOT NULL,
-    DataUmowy       DATE NOT NULL,
-    CzyAktywny      BIT NOT NULL
-);
-
-CREATE TABLE dbo.Klienci (
-    KlientID         INT IDENTITY(1,1) PRIMARY KEY,
-    KodKlienta       NVARCHAR(12) NOT NULL UNIQUE,
-    NazwaKlienta     NVARCHAR(60) NOT NULL,
-    TypKlienta       NVARCHAR(20) NOT NULL,
-    Segment          NVARCHAR(10) NOT NULL,
-    PoziomLojalnosci NVARCHAR(15) NOT NULL,
-    KartaFlotowa     NVARCHAR(20) NULL,
-    Wojewodztwo      NVARCHAR(30) NOT NULL,
-    Miasto           NVARCHAR(40) NOT NULL,
-    GrupaWiekowa     NVARCHAR(10) NOT NULL,
-    Plec             CHAR(1) NOT NULL,
-    DataRejestracji  DATE NOT NULL
-);
-
-CREATE TABLE dbo.Pracownicy (
-    PracownikID      INT IDENTITY(1,1) PRIMARY KEY,
-    KodPracownika    NVARCHAR(10) NOT NULL UNIQUE,
-    Imie             NVARCHAR(30) NOT NULL,
-    Nazwisko         NVARCHAR(40) NOT NULL,
-    Stanowisko       NVARCHAR(25) NOT NULL,
-    Zmiana           NVARCHAR(10) NOT NULL,
-    StacjaID         INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
-    DataZatrudnienia DATE NOT NULL,
-    TypUmowy         NVARCHAR(15) NOT NULL,
-    Plec             CHAR(1) NOT NULL
-);
-
-/* --- slownik: godziny doby (24 wiersze) --- */
-CREATE TABLE dbo.CzasDnia (
-    Godzina        TINYINT PRIMARY KEY,
-    EtykietaGodziny NVARCHAR(5) NOT NULL,
-    NrZmiany       TINYINT NOT NULL,
-    NazwaZmiany    NVARCHAR(20) NOT NULL,
-    PoraDnia       NVARCHAR(24) NOT NULL,
-    TypOknaRuchu   NVARCHAR(24) NOT NULL,
-    CzySzczyt      BIT NOT NULL,
-    CzyNoc         BIT NOT NULL,
-    CzyOknoSniadaniowe BIT NOT NULL,
-    CzyGodzinyPracy BIT NOT NULL,
-    StrefaTaryfowa NVARCHAR(15) NOT NULL
-);
-
-/* --- slownik: metody platnosci --- */
-CREATE TABLE dbo.Platnosci (
-    KodPlatnosci         NVARCHAR(10) PRIMARY KEY,
-    NazwaMetody          NVARCHAR(40) NOT NULL,
-    GrupaPlatnosci       NVARCHAR(20) NOT NULL,
-    KategoriaKanalu      NVARCHAR(20) NOT NULL,
-    Operator             NVARCHAR(30) NOT NULL,
-    CzyBezgotowkowa      BIT NOT NULL,
-    CzyFlotowa           BIT NOT NULL,
-    TypDokumentu         NVARCHAR(20) NOT NULL,
-    ProwizjaProc         DECIMAL(5,2) NOT NULL,
-    TerminRozliczeniaDni TINYINT NOT NULL
-);
-
-/* --- slownik: profile pogodowe --- */
-CREATE TABLE dbo.Pogody (
-    KodPogody       NVARCHAR(10) PRIMARY KEY,
-    NazwaProfilu    NVARCHAR(60) NOT NULL,
-    TypPogody       NVARCHAR(20) NOT NULL,
-    KategoriaTemp   NVARCHAR(15) NOT NULL,
-    PoziomOpadow    NVARCHAR(15) NOT NULL,
-    SilaWiatru      NVARCHAR(15) NOT NULL,
-    CzyOpad         BIT NOT NULL,
-    CzyMroz         BIT NOT NULL,
-    CzyUpal         BIT NOT NULL,
-    AlertPogodowy   NVARCHAR(20) NOT NULL,
-    WplywNaMyjnie   NVARCHAR(15) NOT NULL
-);
-
-/* --- slownik: promocje --- */
-CREATE TABLE dbo.Promocje (
-    KodPromocji        NVARCHAR(10) PRIMARY KEY,
-    NazwaPromocji      NVARCHAR(60) NOT NULL,
-    TypPromocji        NVARCHAR(25) NOT NULL,
-    KategoriaObjeta    NVARCHAR(20) NOT NULL,
-    KanalPromocji      NVARCHAR(20) NOT NULL,
-    SegmentDocelowy    NVARCHAR(15) NOT NULL,
-    PoziomRabatuProc   DECIMAL(5,2) NOT NULL,
-    CzyStala           BIT NOT NULL,
-    CzyWymagaAplikacji BIT NOT NULL,
-    CzyAktywna         BIT NOT NULL
-);
-
-/* --- slownik: urzadzenia na stacjach --- */
-CREATE TABLE dbo.Urzadzenia (
-    UrzadzenieID        INT IDENTITY(1,1) PRIMARY KEY,
-    KodUrzadzenia       NVARCHAR(15) NOT NULL UNIQUE,
-    NazwaUrzadzenia     NVARCHAR(60) NOT NULL,
-    TypUrzadzenia       NVARCHAR(25) NOT NULL,
-    Producent           NVARCHAR(30) NOT NULL,
-    Model               NVARCHAR(30) NOT NULL,
-    RokProdukcji        SMALLINT NOT NULL,
-    StacjaID            INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
-    CzySamoobslugowe    BIT NOT NULL,
-    InterwalPrzegladuDni SMALLINT NOT NULL,
-    StatusUrzadzenia    NVARCHAR(20) NOT NULL
-);
-
-/* --- slownik: glowny konkurent kazdej stacji --- */
-CREATE TABLE dbo.Konkurenci (
-    KonkurentID     INT IDENTITY(1,1) PRIMARY KEY,
-    KodKonkurenta   NVARCHAR(10) NOT NULL UNIQUE,
-    NazwaKonkurenta NVARCHAR(60) NOT NULL,
-    Siec            NVARCHAR(30) NOT NULL,
-    SegmentCenowy   NVARCHAR(15) NOT NULL,
-    Wojewodztwo     NVARCHAR(30) NOT NULL,
-    Miasto          NVARCHAR(40) NOT NULL,
-    OdlegloscKm     DECIMAL(5,1) NOT NULL,
-    CzyMaMyjnie     BIT NOT NULL,
-    CzyMaSklep      BIT NOT NULL,
-    CzyCzynna24h    BIT NOT NULL,
-    CzyLadowarkaEV  BIT NOT NULL
-);
-
-/* --- cennik paliw (ceny netto za litr w ujeciu dziennym) --- */
-CREATE TABLE dbo.CennikDnia (
-    CennikID             INT IDENTITY(1,1) PRIMARY KEY,
-    DataSprzedazy        DATE NOT NULL,
-    StacjaID             INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
-    ProduktID            INT NOT NULL REFERENCES dbo.Produkty(ProduktID),
-    KodKonkurenta        NVARCHAR(10) NOT NULL,
-    CenaZakupuNetto      DECIMAL(8,3) NOT NULL,
-    CenaSprzedazyNetto   DECIMAL(8,3) NOT NULL,
-    CenaKonkurencjiNetto DECIMAL(8,3) NOT NULL,
-    LiczbaZmianCeny      TINYINT NOT NULL
-);
-
-/* --- dokumenty sprzedazy paliw --- */
-CREATE TABLE dbo.SprzedazPaliw (
-    TransakcjaID         BIGINT IDENTITY(1,1) PRIMARY KEY,
-    NrTransakcji         NVARCHAR(24) NOT NULL,
-    DataSprzedazy        DATE NOT NULL,
-    Godzina              TINYINT NOT NULL,
-    StacjaID             INT NOT NULL,
-    ProduktID            INT NOT NULL,
-    KlientID             INT NOT NULL,
-    PracownikID          INT NOT NULL,
-    KodPlatnosci         NVARCHAR(10) NOT NULL,
-    KodPromocji          NVARCHAR(10) NOT NULL,
-    KodUrzadzenia        NVARCHAR(15) NOT NULL,
-    IloscLitrow          DECIMAL(10,3) NOT NULL,
-    CenaJednostkowaNetto DECIMAL(8,3) NOT NULL,
-    RabatKwotowy         DECIMAL(10,2) NOT NULL
-);
-
-/* --- pozycje paragonow sklepowych --- */
-CREATE TABLE dbo.SprzedazSklepu (
-    PozycjaID            BIGINT IDENTITY(1,1) PRIMARY KEY,
-    NrParagonu           NVARCHAR(24) NOT NULL,
-    DataSprzedazy        DATE NOT NULL,
-    Godzina              TINYINT NOT NULL,
-    StacjaID             INT NOT NULL,
-    ProduktID            INT NOT NULL,
-    KlientID             INT NOT NULL,
-    PracownikID          INT NOT NULL,
-    KodPlatnosci         NVARCHAR(10) NOT NULL,
-    KodPromocji          NVARCHAR(10) NOT NULL,
-    IloscSztuk           INT NOT NULL,
-    CenaJednostkowaNetto DECIMAL(8,2) NOT NULL,
-    RabatKwotowy         DECIMAL(10,2) NOT NULL
-);
-
-/* --- zlecenia uslug (myjnia, serwis) --- */
-CREATE TABLE dbo.Uslugi (
-    ZlecenieID         BIGINT IDENTITY(1,1) PRIMARY KEY,
-    NrZlecenia         NVARCHAR(24) NOT NULL,
-    DataUslugi         DATE NOT NULL,
-    Godzina            TINYINT NOT NULL,
-    StacjaID           INT NOT NULL,
-    ProduktID          INT NOT NULL,
-    KlientID           INT NOT NULL,
-    PracownikID        INT NOT NULL,
-    KodPlatnosci       NVARCHAR(10) NOT NULL,
-    KodPogody          NVARCHAR(10) NOT NULL,
-    KodPromocji        NVARCHAR(10) NOT NULL,
-    KodUrzadzenia      NVARCHAR(15) NOT NULL,
-    LiczbaUslug        TINYINT NOT NULL,
-    CzasTrwaniaMin     SMALLINT NOT NULL,
-    CenaJednostkowaNetto DECIMAL(8,2) NOT NULL,
-    RabatKwotowy       DECIMAL(10,2) NOT NULL
-);
-
-/* --- dokumenty dostaw (WZ) --- */
-CREATE TABLE dbo.Dostawy (
-    DostawaID          BIGINT IDENTITY(1,1) PRIMARY KEY,
-    NrDostawy          NVARCHAR(24) NOT NULL,
-    DataDostawy        DATE NOT NULL,
-    StacjaID           INT NOT NULL,
-    ProduktID          INT NOT NULL,
-    DostawcaID         INT NOT NULL,
-    IloscDostarczona   DECIMAL(12,3) NOT NULL,
-    CenaZakupuJedn     DECIMAL(8,3) NOT NULL,
-    KosztTransportu    DECIMAL(10,2) NOT NULL,
-    RabatDostawcy      DECIMAL(10,2) NOT NULL,
-    LiczbaCystern      TINYINT NOT NULL
-);
-
-/* --- dzienne stany zbiornikow (odczyt telemetryczny) --- */
-CREATE TABLE dbo.StanyZbiornikow (
-    PomiarID             BIGINT IDENTITY(1,1) PRIMARY KEY,
-    DataPomiaru          DATE NOT NULL,
-    StacjaID             INT NOT NULL,
-    ProduktID            INT NOT NULL,
-    KodPogody            NVARCHAR(10) NOT NULL,
-    StanLitrow           DECIMAL(12,3) NOT NULL,
-    PojemnoscZbiornika   DECIMAL(12,3) NOT NULL,
-    IloscSprzedanaDnia   DECIMAL(12,3) NOT NULL,
-    IloscDostarczonaDnia DECIMAL(12,3) NOT NULL,
-    TemperaturaZbiornika TINYINT NOT NULL,
-    LiczbaDostawDnia     TINYINT NOT NULL
-);
-
-/* --- slownik: kategorie kosztow operacyjnych --- */
-CREATE TABLE dbo.KategorieKosztow (
-    KategoriaKosztu NVARCHAR(30) PRIMARY KEY,
-    GrupaKosztu     NVARCHAR(20) NOT NULL,
-    UdzialProc      DECIMAL(5,2) NOT NULL,
-    CzyKosztStaly   BIT NOT NULL,
-    Opis            NVARCHAR(80) NOT NULL
-);
-
-/* --- tablice analityczne systemu zarzadzania siecia (dane planistyczne i kosztowe) --- */
-CREATE TABLE dbo.BudzetPlan (
-    BudzetPlanID      BIGINT IDENTITY(1,1) PRIMARY KEY,
-    DataMiesiaca      DATE NOT NULL,
-    StacjaID          INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
-    ProduktID         INT NOT NULL REFERENCES dbo.Produkty(ProduktID),
-    PlanIlosc         DECIMAL(14,3) NOT NULL,
-    PlanWartoscNetto  DECIMAL(14,2) NOT NULL,
-    PlanKoszt         DECIMAL(14,2) NOT NULL,
-    PlanMarza         DECIMAL(14,2) NOT NULL,
-    LiczbaDniMiesiaca TINYINT NOT NULL
-);
-
-CREATE TABLE dbo.ProgramLojalnosciowy (
-    OperacjaID         BIGINT IDENTITY(1,1) PRIMARY KEY,
-    NrOperacji         NVARCHAR(28) NOT NULL UNIQUE,
-    DataOperacji       DATE NOT NULL,
-    Godzina            TINYINT NOT NULL,
-    StacjaID           INT NOT NULL,
-    KlientID           INT NOT NULL,
-    KodPlatnosci       NVARCHAR(10) NOT NULL,
-    KodPromocji        NVARCHAR(10) NOT NULL,
-    PunktyNaliczone    INT NOT NULL,
-    PunktyWydane       INT NOT NULL,
-    WartoscNagrodyNetto DECIMAL(10,2) NOT NULL,
-    KosztNagrodyNetto  DECIMAL(10,2) NOT NULL,
-    LiczbaOperacji     TINYINT NOT NULL
-);
-
-CREATE TABLE dbo.AwarieSerwis (
-    AwarieID            BIGINT IDENTITY(1,1) PRIMARY KEY,
-    NrZgloszenia        NVARCHAR(28) NOT NULL UNIQUE,
-    DataZdarzenia       DATE NOT NULL,
-    Godzina             TINYINT NOT NULL,
-    StacjaID            INT NOT NULL,
-    PracownikID         INT NOT NULL,
-    KodPogody           NVARCHAR(10) NOT NULL,
-    KodUrzadzenia       NVARCHAR(15) NOT NULL,
-    LiczbaAwarii        TINYINT NOT NULL,
-    CzasPrzestojuMin    SMALLINT NOT NULL,
-    CzasReakcjiMin      SMALLINT NOT NULL,
-    KosztNaprawyNetto   DECIMAL(10,2) NOT NULL,
-    SzacowanaStrataNetto DECIMAL(12,2) NOT NULL
-);
-
-CREATE TABLE dbo.KosztyOperacyjne (
-    KosztID         BIGINT IDENTITY(1,1) PRIMARY KEY,
-    DataMiesiaca    DATE NOT NULL,
-    StacjaID        INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
-    KategoriaKosztu NVARCHAR(30) NOT NULL,
-    KwotaNetto      DECIMAL(12,2) NOT NULL,
-    KwotaBrutto     DECIMAL(12,2) NOT NULL,
-    KwotaPlanNetto  DECIMAL(12,2) NOT NULL,
-    LiczbaFaktur    TINYINT NOT NULL,
-    LiczbaJednostek DECIMAL(12,2) NOT NULL
-);
-
-CREATE TABLE dbo.StratyInwentaryzacja (
-    StrataID              BIGINT IDENTITY(1,1) PRIMARY KEY,
-    DataMiesiaca          DATE NOT NULL,
-    StacjaID              INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
-    ProduktID             INT NOT NULL REFERENCES dbo.Produkty(ProduktID),
-    PracownikID           INT NOT NULL,
-    IloscUbytku           DECIMAL(12,3) NOT NULL,
-    WartoscStratyNetto    DECIMAL(12,2) NOT NULL,
-    KosztZakupuStraty     DECIMAL(12,2) NOT NULL,
-    WartoscOdzyskanaNetto DECIMAL(12,2) NOT NULL,
-    LiczbaZdarzen         TINYINT NOT NULL
-);
-
-CREATE TABLE dbo.OpinieReklamacje (
-    OpiniaID              BIGINT IDENTITY(1,1) PRIMARY KEY,
-    NrZgloszenia          NVARCHAR(28) NOT NULL UNIQUE,
-    DataAnkiety           DATE NOT NULL,
-    Godzina               TINYINT NOT NULL,
-    StacjaID              INT NOT NULL,
-    KlientID              INT NOT NULL,
-    PracownikID           INT NOT NULL,
-    KodPogody             NVARCHAR(10) NOT NULL,
-    OcenaObslugi          TINYINT NOT NULL,
-    OcenaCzystosci        TINYINT NOT NULL,
-    WynikNPS              TINYINT NOT NULL,
-    CzasRozpatrzeniaMin   INT NOT NULL,
-    KwotaRekompensatyNetto DECIMAL(10,2) NOT NULL,
-    LiczbaZgloszen        TINYINT NOT NULL
-);
-
-/* --- tabele pomocnicze generatora --- */
-CREATE TABLE dbo.KalendarzDni (
+-- Tabela tymczasowa: #KalendarzDni
+CREATE TABLE #KalendarzDni (
     DataID INT PRIMARY KEY,
     Data DATE NOT NULL,
     Rok SMALLINT, Miesiac TINYINT, Dzien TINYINT, Kwartal TINYINT,
     DzienTygodnia TINYINT, CzyWeekend BIT, NazwaMiesiaca NVARCHAR(20), NazwaDniaTygodnia NVARCHAR(15)
 );
-CREATE TABLE dbo.Tally (N INT PRIMARY KEY);
-CREATE TABLE dbo.GenStacjaDzien (
+-- Tabela tymczasowa: #Tally
+CREATE TABLE #Tally (N INT PRIMARY KEY);
+-- Tabela tymczasowa: #GenStacjaDzien
+CREATE TABLE #GenStacjaDzien (
     DataID INT, StacjaID INT, LiczbaTransakcjiPaliw INT, LiczbaPozycjiSklepu INT, LiczbaUslug INT,
     PRIMARY KEY (DataID, StacjaID)
 );
-CREATE TABLE dbo.GenPracownikStacja (
+-- Tabela tymczasowa: #GenPracownikStacja
+CREATE TABLE #GenPracownikStacja (
     StacjaID INT, PracownikID INT, Rn INT, Liczba INT, PRIMARY KEY (StacjaID, Rn)
 );
-CREATE TABLE dbo.GenPojemnosc (
+-- Tabela tymczasowa: #GenPojemnosc
+CREATE TABLE #GenPojemnosc (
     StacjaID INT, ProduktID INT, PojemnoscLitrow DECIMAL(12,3), PRIMARY KEY (StacjaID, ProduktID)
 );
-CREATE TABLE dbo.GenPogodaSezon (
+-- Tabela tymczasowa: #GenPogodaSezon
+CREATE TABLE #GenPogodaSezon (
     Sezon NVARCHAR(10) NOT NULL, Rn INT NOT NULL, KodPogody NVARCHAR(10) NOT NULL, PRIMARY KEY (Sezon, Rn)
 );
-CREATE TABLE dbo.GenPogodaDzien (
+-- Tabela tymczasowa: #GenPogodaDzien
+CREATE TABLE #GenPogodaDzien (
     DataID INT NOT NULL, StacjaID INT NOT NULL, KodPogody NVARCHAR(10) NOT NULL, PRIMARY KEY (DataID, StacjaID)
 );
-CREATE TABLE dbo.GenUrzadzenieStacja (
+-- Tabela tymczasowa: #GenUrzadzenieStacja
+CREATE TABLE #GenUrzadzenieStacja (
     StacjaID INT NOT NULL, TypUrzadzenia NVARCHAR(25) NOT NULL, Rn INT NOT NULL, Liczba INT NOT NULL,
     KodUrzadzenia NVARCHAR(15) NOT NULL, PRIMARY KEY (StacjaID, TypUrzadzenia, Rn)
 );
-CREATE TABLE dbo.GenUrzadzenieLiczba (
+-- Tabela tymczasowa: #GenUrzadzenieLiczba
+CREATE TABLE #GenUrzadzenieLiczba (
     StacjaID INT NOT NULL, TypUrzadzenia NVARCHAR(25) NOT NULL, Liczba INT NOT NULL,
     PRIMARY KEY (StacjaID, TypUrzadzenia)
 );
-CREATE TABLE dbo.GenUrzadzenieWszystkie (
+-- Tabela tymczasowa: #GenUrzadzenieWszystkie
+CREATE TABLE #GenUrzadzenieWszystkie (
     StacjaID INT NOT NULL, Rn INT NOT NULL, Liczba INT NOT NULL, KodUrzadzenia NVARCHAR(15) NOT NULL,
     PRIMARY KEY (StacjaID, Rn)
 );
-CREATE TABLE dbo.GenPromocjaKategoria (
+-- Tabela tymczasowa: #GenPromocjaKategoria
+CREATE TABLE #GenPromocjaKategoria (
     Kategoria NVARCHAR(20) NOT NULL, Rn INT NOT NULL, KodPromocji NVARCHAR(10) NOT NULL,
     PRIMARY KEY (Kategoria, Rn)
 );
-CREATE TABLE dbo.GenPromocjaLiczba (
+-- Tabela tymczasowa: #GenPromocjaLiczba
+CREATE TABLE #GenPromocjaLiczba (
     Kategoria NVARCHAR(20) NOT NULL PRIMARY KEY, Liczba INT NOT NULL
 );
 GO
 
-/* ============================================================================
-   2. SLOWNIKI
-   ============================================================================ */
+-- Slowniki
 
-/* --- 24 stacje w 5 regionach --- */
+-- Tabela: dbo.Stacje
 INSERT INTO dbo.Stacje (KodStacji, NazwaStacji, Region, Wojewodztwo, Miasto, KodPocztowy, Ulica, TypStacji, KlasaStacji, CzyMaMyjnie, CzyMaSklep, CzyMaLadowarkeEV, LiczbaStanowisk, DataOtwarcia) VALUES
 ('ST001','PetroNet Gdansk Portowa','Polnoc','Pomorskie','Gdansk','80-001','ul. Portowa 12','Autostradowa','A',1,1,1,12,'2005-03-15'),
 ('ST002','PetroNet Gdynia Morska','Polnoc','Pomorskie','Gdynia','81-002','ul. Morska 44','Miejska','B',1,1,0,6,'2010-06-01'),
@@ -512,7 +141,7 @@ INSERT INTO dbo.Stacje (KodStacji, NazwaStacji, Region, Wojewodztwo, Miasto, Kod
 ('ST023','PetroNet Rzeszow Podkarpacka','Wschod','Podkarpackie','Rzeszow','35-001','ul. Podkarpacka 3','Tranzytowa','B',1,1,0,6,'2011-10-07'),
 ('ST024','PetroNet Bialystok Zwirki','Wschod','Podlaskie','Bialystok','15-001','ul. Zwirki 9','Miejska','C',0,1,0,4,'2018-04-16');
 
-/* --- produkty: 6 paliw + 24 art. sklepowe + 6 uslug --- */
+-- Tabela: dbo.Produkty
 INSERT INTO dbo.Produkty (KodProduktu, NazwaProduktu, Kategoria, Podkategoria, TypPaliwa, JednostkaMiary, CzyPaliwo, Marka, StawkaVAT, KrajPochodzenia, CenaNetto, KosztNetto) VALUES
 ('PL001','Benzyna PB95 Standard','Paliwa','Paliwa plynne','PB95','l',1,'PetroNet',23.00,'Polska',0,0),
 ('PL002','Benzyna PB98 Premium','Paliwa','Paliwa plynne','PB98','l',1,'PetroNet',23.00,'Polska',0,0),
@@ -551,7 +180,7 @@ INSERT INTO dbo.Produkty (KodProduktu, NazwaProduktu, Kategoria, Podkategoria, T
 ('US005','Sprawdzenie i uzupelnienie cisnienia','Uslugi','Serwis','BRAK','usl',0,'PetroNet',23.00,'Polska',12.00,0.80),
 ('US006','Serwis klimatyzacji','Uslugi','Serwis','BRAK','usl',0,'PetroNet',23.00,'Polska',149.00,42.00);
 
-/* --- dostawcy --- */
+-- Tabela: dbo.Dostawcy
 INSERT INTO dbo.Dostawcy (KodDostawcy, NazwaDostawcy, NIP, Kraj, Wojewodztwo, Miasto, TypDostawcy, Koncern, TerminPlatnosci, DataUmowy, CzyAktywny) VALUES
 ('DP001','PetroKoncern Polska Sp. z o.o.','7740001234','Polska','Mazowieckie','Plock','Koncern paliwowy','PetroKoncern',30,'2015-01-01',1),
 ('DP002','BalticFuel SA','5830002345','Polska','Pomorskie','Gdansk','Koncern paliwowy','BalticFuel',30,'2016-03-15',1),
@@ -566,7 +195,6 @@ INSERT INTO dbo.Dostawcy (KodDostawcy, NazwaDostawcy, NIP, Kraj, Wojewodztwo, Mi
 ('DL002','NordLogistic Sp. z o.o.','5840002233','Polska','Pomorskie','Gdansk','Logistyka','BalticFuel',30,'2016-03-15',1),
 ('DL003','EuroTrans Sp. z o.o.','6340003344','Polska','Slaskie','Katowice','Logistyka','SilesiaPetro',45,'2018-09-10',1);
 
-/* --- pracownicy: 6 na stacje (kierownik stacji, kierownik zmiany, 3 kasjerow/sprzedawcow, serwisant) --- */
 ;WITH Imiona AS (
     SELECT * FROM (VALUES
         (1,'Adam'),(2,'Piotr'),(3,'Marek'),(4,'Tomasz'),(5,'Krzysztof'),(6,'Anna'),(7,'Katarzyna'),(8,'Agnieszka'),(9,'Magdalena'),(10,'Joanna'),
@@ -600,11 +228,11 @@ CROSS APPLY (SELECT ImieN = 1 + (dbo.fnRnd(CONCAT_WS('|', s.StacjaID, e.Rn, 'I')
 JOIN Imiona i ON i.N = rnd.ImieN
 JOIN Nazwiska n ON n.N = rnd.NazwN;
 
-/* --- licznik pomocniczy (tally) --- */
-INSERT INTO dbo.Tally (N)
+-- Tabela tymczasowa: #Tally
+INSERT INTO #Tally (N)
 SELECT TOP (3000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) FROM sys.all_objects a CROSS JOIN (SELECT 1 x UNION ALL SELECT 2 UNION ALL SELECT 3) b;
 
-/* --- slownik: 24 godziny doby (numery zmian: I 06-14, II 14-22, III 22-06) --- */
+-- Tabela: dbo.CzasDnia
 INSERT INTO dbo.CzasDnia (Godzina, EtykietaGodziny, NrZmiany, NazwaZmiany, PoraDnia, TypOknaRuchu,
                           CzySzczyt, CzyNoc, CzyOknoSniadaniowe, CzyGodzinyPracy, StrefaTaryfowa)
 SELECT h.G,
@@ -627,9 +255,9 @@ SELECT h.G,
        CASE WHEN h.G BETWEEN 8 AND 16 THEN 1 ELSE 0 END,
        CASE WHEN h.G >= 22 OR h.G <= 5 THEN 'Tania'
             WHEN h.G BETWEEN 16 AND 19 THEN 'Szczytowa' ELSE 'Standardowa' END
-FROM (SELECT t.N - 1 AS G FROM dbo.Tally t WHERE t.N <= 24) h;
+FROM (SELECT t.N - 1 AS G FROM #Tally t WHERE t.N <= 24) h;
 
-/* --- slownik: 9 metod platnosci (KodPlatnosci P001 = gotowka) --- */
+-- Tabela: dbo.Platnosci
 INSERT INTO dbo.Platnosci (KodPlatnosci, NazwaMetody, GrupaPlatnosci, KategoriaKanalu, Operator, CzyBezgotowkowa, CzyFlotowa, TypDokumentu, ProwizjaProc, TerminRozliczeniaDni) VALUES
 ('P001','Gotowka PLN','Gotowka','Stacjonarna','Brak operatora',0,0,'Paragon',0.00,0),
 ('P002','Karta debetowa','Karta','Stacjonarna','Agent rozliczeniowy',1,0,'Paragon',0.60,2),
@@ -641,7 +269,7 @@ INSERT INTO dbo.Platnosci (KodPlatnosci, NazwaMetody, GrupaPlatnosci, KategoriaK
 ('P008','Bon / voucher paliwowy','Voucher','Stacjonarna','Emitent bonow',1,0,'Bon',1.50,14),
 ('P009','Faktura z odroczonym terminem','Przelew','Stacjonarna','Przelew bankowy',1,0,'Faktura',0.00,21);
 
-/* --- slownik: 7 kategorii kosztow operacyjnych (udzialy sumuja sie do 100%) --- */
+-- Tabela: dbo.KategorieKosztow
 INSERT INTO dbo.KategorieKosztow (KategoriaKosztu, GrupaKosztu, UdzialProc, CzyKosztStaly, Opis) VALUES
 ('Wynagrodzenia','Osobowe',46.00,1,'Wynagrodzenia pracownikow stacji wraz z narzutami'),
 ('Czynsz','Lokal',14.00,1,'Czynsz najmu gruntu i budynku stacji'),
@@ -651,7 +279,7 @@ INSERT INTO dbo.KategorieKosztow (KategoriaKosztu, GrupaKosztu, UdzialProc, CzyK
 ('Woda i scieki','Media',4.00,0,'Zuzycie wody i odprowadzanie sciekow'),
 ('Wywoz odpadow','Eksploatacja',4.00,0,'Wywoz odpadow komunalnych i przemyslowych');
 
-/* --- slownik: 30 profili pogodowych (6 typow pogody x temperatury x opady) --- */
+-- Tabela: dbo.Pogody
 INSERT INTO dbo.Pogody (KodPogody, NazwaProfilu, TypPogody, KategoriaTemp, PoziomOpadow, SilaWiatru,
                         CzyOpad, CzyMroz, CzyUpal, AlertPogodowy, WplywNaMyjnie)
 SELECT 'W' + RIGHT('00' + CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS varchar(3)), 2),
@@ -699,7 +327,7 @@ FROM (VALUES
     ('Mglista','Chlodno','Brak','Bardzo silny')
 ) v(Typ, Temp, Opad, Wiatr);
 
-/* --- slownik: 18 promocji (PR000 = brak promocji) --- */
+-- Tabela: dbo.Promocje
 INSERT INTO dbo.Promocje (KodPromocji, NazwaPromocji, TypPromocji, KategoriaObjeta, KanalPromocji, SegmentDocelowy, PoziomRabatuProc, CzyStala, CzyWymagaAplikacji, CzyAktywna) VALUES
 ('PR000','Brak promocji','Brak','Brak','Brak','Wszyscy',0.00,1,0,1),
 ('PR001','Rabat -5 gr na litrze','Rabat kwotowy','Paliwa','Stacja','Wszyscy',0.75,1,0,1),
@@ -720,7 +348,7 @@ INSERT INTO dbo.Promocje (KodPromocji, NazwaPromocji, TypPromocji, KategoriaObje
 ('PR016','Oferta dla nowych klientow -10%','Rabat procentowy','Calosc','Social media','B2C',10.00,0,0,1),
 ('PR017','Promocja jesienna na LPG -4%','Rabat procentowy','Paliwa','Stacja','Wszyscy',4.00,0,0,0);
 
-/* --- slownik: 25 konkurentow (K000 = brak, K001..K024 = glowny konkurent stacji ST001..ST024) --- */
+-- Tabela: dbo.Konkurenci
 INSERT INTO dbo.Konkurenci (KodKonkurenta, NazwaKonkurenta, Siec, SegmentCenowy, Wojewodztwo, Miasto, OdlegloscKm, CzyMaMyjnie, CzyMaSklep, CzyCzynna24h, CzyLadowarkaEV)
 VALUES ('K000','Brak konkurenta','Brak','Brak','Brak','Brak',0.0,0,0,0,0);
 
@@ -741,7 +369,7 @@ FROM dbo.Stacje s
 JOIN (VALUES (1,'NaftoLine'),(2,'PetroVita'),(3,'OilTrans'),(4,'Vitalia'),(5,'OrbisFuel')) net(N, Nazwa)
   ON net.N = 1 + (s.StacjaID % 5);
 
-/* --- slownik: urzadzenia stacji (dystrybutory, myjnie, kasy, ekspresy, kompresory) --- */
+-- Tabela: dbo.Urzadzenia
 INSERT INTO dbo.Urzadzenia (KodUrzadzenia, NazwaUrzadzenia, TypUrzadzenia, Producent, Model, RokProdukcji,
                             StacjaID, CzySamoobslugowe, InterwalPrzegladuDni, StatusUrzadzenia)
 VALUES ('UR000','Nieokreslone','Nieokreslone','Brak','Brak',2000,1,0,0,'Nieokreslone');
@@ -800,9 +428,9 @@ SELECT 'UR-' + RIGHT(Def.KodStacji, 3) + '-' +
             WHEN dbo.fnRnd(CONCAT_WS('|', Def.StacjaID, Def.TypUrzadzenia, r.Seq, 'ST')) % 100 < 96 THEN 'Przeglad'
             ELSE 'Awaria' END
 FROM Def
-CROSS APPLY (SELECT t.N AS Seq FROM dbo.Tally t WHERE t.N <= Def.Liczba) r;
+CROSS APPLY (SELECT t.N AS Seq FROM #Tally t WHERE t.N <= Def.Liczba) r;
 
-/* --- klienci: 1 anonimowy + 3000 zarejestrowanych --- */
+-- Tabela: dbo.Klienci
 INSERT INTO dbo.Klienci (KodKlienta, NazwaKlienta, TypKlienta, Segment, PoziomLojalnosci, KartaFlotowa, Wojewodztwo, Miasto, GrupaWiekowa, Plec, DataRejestracji)
 VALUES ('K000000','Klient anonimowy','Indywidualny','B2C','Brak',NULL,'Mazowieckie','Warszawa','18-25','M','2018-01-01');
 
@@ -821,7 +449,7 @@ SELECT
     CASE WHEN r.Seg = 'B2B' THEN 'FLT' + RIGHT('000000' + CAST(dbo.fnRnd(CONCAT('|', t.N, '|FLT')) % 1000000 AS varchar(6)), 6) ELSE NULL END,
     g.Wojewodztwo, g.Miasto, a.GrupaWiekowa, CASE WHEN r.Seg = 'B2B' THEN 'F' ELSE r.Plec END,
     DATEADD(DAY, (dbo.fnRnd(CONCAT_WS('|', t.N, 'D')) % 2800), '2018-01-01')
-FROM dbo.Tally t
+FROM #Tally t
 CROSS APPLY (SELECT R1 = dbo.fnRnd(CONCAT_WS('|', t.N, 'S')) % 100) s1
 CROSS APPLY (SELECT Seg = CASE WHEN s1.R1 < 80 THEN 'B2C' ELSE 'B2B' END) sg
 CROSS APPLY (SELECT R2 = dbo.fnRnd(CONCAT_WS('|', t.N, 'T')) % 100, R3 = dbo.fnRnd(CONCAT_WS('|', t.N, 'P')) % 12) s2
@@ -856,34 +484,32 @@ CROSS APPLY (SELECT Nazwisko = CASE (dbo.fnRnd(CONCAT_WS('|', t.N, 'NZ')) % 12)
 CROSS APPLY (SELECT Seg = sg.Seg, Typ = tp.Typ, Poziom = pz.Poziom, Plec = pl.Plec, GrupaWiekowa = a.GrupaWiekowa) r
 WHERE t.N <= 3000;
 
-/* ============================================================================
-   3. TABELE POMOCNICZE GENERATORA
-   ============================================================================ */
+-- Tabele pomocnicze generatora
 
-INSERT INTO dbo.KalendarzDni (DataID, Data, Rok, Miesiac, Dzien, Kwartal, DzienTygodnia, CzyWeekend, NazwaMiesiaca, NazwaDniaTygodnia)
+INSERT INTO #KalendarzDni (DataID, Data, Rok, Miesiac, Dzien, Kwartal, DzienTygodnia, CzyWeekend, NazwaMiesiaca, NazwaDniaTygodnia)
 SELECT
     CONVERT(INT, CONVERT(char(8), d, 112)), d,
     YEAR(d), MONTH(d), DAY(d), DATEPART(QUARTER, d), DATEPART(WEEKDAY, d) - 1 + CASE WHEN @@DATEFIRST = 1 THEN 1 ELSE 0 END,
     CASE WHEN DATEPART(WEEKDAY, d) IN (1,7) THEN 1 ELSE 0 END,
     DATENAME(MONTH, d), DATENAME(WEEKDAY, d)
 FROM (SELECT DATEADD(DAY, N-1, (SELECT DataOd FROM dbo.Konfiguracja)) AS d
-      FROM dbo.Tally
+      FROM #Tally
       WHERE DATEADD(DAY, N-1, (SELECT DataOd FROM dbo.Konfiguracja)) <= (SELECT DataDo FROM dbo.Konfiguracja)) x;
-/* korekta: poniedzialek = 1 */
-UPDATE dbo.KalendarzDni
+
+UPDATE #KalendarzDni
 SET DzienTygodnia = CASE WHEN DzienTygodnia = 0 THEN 7 ELSE DzienTygodnia END,
     CzyWeekend = CASE WHEN DzienTygodnia IN (6,7) OR DzienTygodnia = 0 THEN 1 ELSE 0 END;
 GO
 
-/* --- mapa pracownikow na stacje --- */
-INSERT INTO dbo.GenPracownikStacja (StacjaID, PracownikID, Rn, Liczba)
+-- Tabela tymczasowa: #GenPracownikStacja
+INSERT INTO #GenPracownikStacja (StacjaID, PracownikID, Rn, Liczba)
 SELECT StacjaID, PracownikID, ROW_NUMBER() OVER (PARTITION BY StacjaID ORDER BY PracownikID),
        COUNT(*) OVER (PARTITION BY StacjaID)
 FROM dbo.Pracownicy;
 GO
 
-/* --- pojemnosci zbiornikow dla 5 paliw --- */
-INSERT INTO dbo.GenPojemnosc (StacjaID, ProduktID, PojemnoscLitrow)
+-- Tabela tymczasowa: #GenPojemnosc
+INSERT INTO #GenPojemnosc (StacjaID, ProduktID, PojemnoscLitrow)
 SELECT s.StacjaID, p.ProduktID,
     CASE p.TypPaliwa
         WHEN 'PB95' THEN CASE s.KlasaStacji WHEN 'A' THEN 30000 WHEN 'B' THEN 20000 ELSE 12000 END
@@ -896,8 +522,8 @@ FROM dbo.Stacje s
 JOIN dbo.Produkty p ON p.KodProduktu IN ('PL001','PL002','PL003','PL004','PL005');
 GO
 
-/* --- pogoda: profile sezonowe i przypisanie stacja-dzien --- */
-INSERT INTO dbo.GenPogodaSezon (Sezon, Rn, KodPogody)
+-- Tabela tymczasowa: #GenPogodaSezon
+INSERT INTO #GenPogodaSezon (Sezon, Rn, KodPogody)
 SELECT x.Sezon, ROW_NUMBER() OVER (PARTITION BY x.Sezon ORDER BY p.KodPogody), p.KodPogody
 FROM (VALUES
     ('Zima','Sniezna'),('Zima','Mglista'),('Zima','Zachmurzona'),('Zima','Sloneczna'),
@@ -907,21 +533,21 @@ FROM (VALUES
 ) x(Sezon, Typ)
 JOIN dbo.Pogody p ON p.TypPogody = x.Typ;
 
-INSERT INTO dbo.GenPogodaDzien (DataID, StacjaID, KodPogody)
+INSERT INTO #GenPogodaDzien (DataID, StacjaID, KodPogody)
 SELECT k.DataID, s.StacjaID, p.KodPogody
-FROM dbo.KalendarzDni k
+FROM #KalendarzDni k
 CROSS JOIN dbo.Stacje s
 CROSS APPLY (SELECT Sezon = CASE WHEN k.Miesiac IN (12,1,2) THEN 'Zima' WHEN k.Miesiac IN (3,4,5) THEN 'Wiosna'
                                  WHEN k.Miesiac IN (6,7,8) THEN 'Lato' ELSE 'Jesien' END) sz
-CROSS APPLY (SELECT Liczba = COUNT(*) FROM dbo.GenPogodaSezon gs WHERE gs.Sezon = sz.Sezon) lc
+CROSS APPLY (SELECT Liczba = COUNT(*) FROM #GenPogodaSezon gs WHERE gs.Sezon = sz.Sezon) lc
 CROSS APPLY (SELECT Rn = 1 + (dbo.fnRnd(CONCAT_WS('|', k.DataID, s.StacjaID, 'POG')) % lc.Liczba)) rr
-JOIN dbo.GenPogodaSezon gs ON gs.Sezon = sz.Sezon AND gs.Rn = rr.Rn
+JOIN #GenPogodaSezon gs ON gs.Sezon = sz.Sezon AND gs.Rn = rr.Rn
 JOIN dbo.Pogody p ON p.KodPogody = gs.KodPogody
 OPTION (MAXDOP 1);
 GO
 
-/* --- mapa urzadzen na stacje (do losowania urzadzenia w faktach) --- */
-INSERT INTO dbo.GenUrzadzenieStacja (StacjaID, TypUrzadzenia, Rn, Liczba, KodUrzadzenia)
+-- Tabela tymczasowa: #GenUrzadzenieStacja
+INSERT INTO #GenUrzadzenieStacja (StacjaID, TypUrzadzenia, Rn, Liczba, KodUrzadzenia)
 SELECT u.StacjaID, u.TypUrzadzenia,
        ROW_NUMBER() OVER (PARTITION BY u.StacjaID, u.TypUrzadzenia ORDER BY u.UrzadzenieID),
        COUNT(*) OVER (PARTITION BY u.StacjaID, u.TypUrzadzenia),
@@ -929,32 +555,30 @@ SELECT u.StacjaID, u.TypUrzadzenia,
 FROM dbo.Urzadzenia u
 WHERE u.KodUrzadzenia <> 'UR000';
 
-INSERT INTO dbo.GenUrzadzenieLiczba (StacjaID, TypUrzadzenia, Liczba)
-SELECT DISTINCT StacjaID, TypUrzadzenia, Liczba FROM dbo.GenUrzadzenieStacja;
+INSERT INTO #GenUrzadzenieLiczba (StacjaID, TypUrzadzenia, Liczba)
+SELECT DISTINCT StacjaID, TypUrzadzenia, Liczba FROM #GenUrzadzenieStacja;
 
-INSERT INTO dbo.GenUrzadzenieWszystkie (StacjaID, Rn, Liczba, KodUrzadzenia)
+INSERT INTO #GenUrzadzenieWszystkie (StacjaID, Rn, Liczba, KodUrzadzenia)
 SELECT StacjaID,
        ROW_NUMBER() OVER (PARTITION BY StacjaID ORDER BY KodUrzadzenia),
        COUNT(*) OVER (PARTITION BY StacjaID),
        KodUrzadzenia
-FROM dbo.GenUrzadzenieStacja;
+FROM #GenUrzadzenieStacja;
 GO
 
-/* --- mapa promocji na kategorie (promocje 'Calosc' trafiaja do kazdej kategorii) --- */
-INSERT INTO dbo.GenPromocjaKategoria (Kategoria, Rn, KodPromocji)
+-- Tabela tymczasowa: #GenPromocjaKategoria
+INSERT INTO #GenPromocjaKategoria (Kategoria, Rn, KodPromocji)
 SELECT k.Kat, ROW_NUMBER() OVER (PARTITION BY k.Kat ORDER BY p.KodPromocji), p.KodPromocji
 FROM (VALUES ('Paliwa'),('Sklep'),('Uslugi')) k(Kat)
 JOIN dbo.Promocje p ON p.CzyAktywna = 1 AND p.KodPromocji <> 'PR000'
                    AND (p.KategoriaObjeta = k.Kat OR p.KategoriaObjeta = 'Calosc');
 
-INSERT INTO dbo.GenPromocjaLiczba (Kategoria, Liczba)
-SELECT Kategoria, COUNT(*) FROM dbo.GenPromocjaKategoria GROUP BY Kategoria;
+INSERT INTO #GenPromocjaLiczba (Kategoria, Liczba)
+SELECT Kategoria, COUNT(*) FROM #GenPromocjaKategoria GROUP BY Kategoria;
 GO
 
-/* ============================================================================
-   4. GENERATOR: LICZBA ZDARZEN NA STACJE I DNI
-   ============================================================================ */
-INSERT INTO dbo.GenStacjaDzien (DataID, StacjaID, LiczbaTransakcjiPaliw, LiczbaPozycjiSklepu, LiczbaUslug)
+-- 4. Generator: LICZBA ZDARZEN NA STACJE I DNI
+INSERT INTO #GenStacjaDzien (DataID, StacjaID, LiczbaTransakcjiPaliw, LiczbaPozycjiSklepu, LiczbaUslug)
 SELECT
     k.DataID, s.StacjaID,
     CAST(ROUND(b.BazaPaliw * m.Season * CASE WHEN k.CzyWeekend = 1 THEN 0.88 ELSE 1.02 END
@@ -969,9 +593,9 @@ SELECT
               * fw.FaktorMyjnia
               * (0.80 + (dbo.fnRnd(CONCAT_WS('|', k.DataID, s.StacjaID, 'U')) % 40) / 100.0), 0) AS INT)
     END
-FROM dbo.KalendarzDni k
+FROM #KalendarzDni k
 CROSS JOIN dbo.Stacje s
-JOIN dbo.GenPogodaDzien gpd ON gpd.DataID = k.DataID AND gpd.StacjaID = s.StacjaID
+JOIN #GenPogodaDzien gpd ON gpd.DataID = k.DataID AND gpd.StacjaID = s.StacjaID
 JOIN dbo.Pogody w ON w.KodPogody = gpd.KodPogody
 CROSS APPLY (SELECT BazaPaliw =
         CASE s.KlasaStacji WHEN 'A' THEN 46 WHEN 'B' THEN 27 ELSE 14 END
@@ -990,9 +614,7 @@ CROSS APPLY (SELECT FaktorMyjnia = CASE w.WplywNaMyjnie WHEN 'Pozytywny' THEN 1.
 OPTION (MAXDOP 1);
 GO
 
-/* ============================================================================
-   5. GENERATOR: CENNIK DNIA (ceny paliw per stacja i dzien)
-   ============================================================================ */
+-- 5. Generator: CENNIK DNIA (ceny paliw per stacja i dzien)
 INSERT INTO dbo.CennikDnia (DataSprzedazy, StacjaID, ProduktID, KodKonkurenta, CenaZakupuNetto, CenaSprzedazyNetto, CenaKonkurencjiNetto, LiczbaZmianCeny)
 SELECT
     k.Data, s.StacjaID, p.ProduktID,
@@ -1001,7 +623,7 @@ SELECT
     CAST(ROUND(n.CenaNetto, 3) AS DECIMAL(8,3)),
     CAST(ROUND(n.CenaNetto * (1 + ((dbo.fnRnd(CONCAT_WS('|', k.DataID, s.StacjaID, p.ProduktID, 'K')) % 41) - 20) / 1000.0), 3) AS DECIMAL(8,3)),
     CAST(1 + (dbo.fnRnd(CONCAT_WS('|', k.DataID, s.StacjaID, p.ProduktID, 'C')) % 3) AS TINYINT)
-FROM dbo.KalendarzDni k
+FROM #KalendarzDni k
 CROSS JOIN dbo.Stacje s
 CROSS JOIN dbo.Produkty p
 CROSS APPLY (SELECT Baza = CASE p.KodProduktu WHEN 'PL001' THEN 5.60 WHEN 'PL002' THEN 6.20 WHEN 'PL003' THEN 5.75 WHEN 'PL004' THEN 6.05 ELSE 2.85 END,
@@ -1017,30 +639,24 @@ CROSS APPLY (SELECT Marza = b.MarzaBaza + ((dbo.fnRnd(CONCAT_WS('|', k.DataID, s
 WHERE p.KodProduktu IN ('PL001','PL002','PL003','PL004','PL005')
 OPTION (MAXDOP 1);
 
-/* AdBlue: brak cennika dziennego w chwili sprzedazy - dopisujemy staly cennik (3,20 zl/l netto) */
 INSERT INTO dbo.CennikDnia (DataSprzedazy, StacjaID, ProduktID, KodKonkurenta, CenaZakupuNetto, CenaSprzedazyNetto, CenaKonkurencjiNetto, LiczbaZmianCeny)
 SELECT k.Data, s.StacjaID, p.ProduktID,
        'K' + RIGHT('000' + CAST(s.StacjaID AS varchar(3)), 3),
        2.850, 3.200, 3.200, 1
-FROM dbo.KalendarzDni k CROSS JOIN dbo.Stacje s CROSS JOIN dbo.Produkty p
+FROM #KalendarzDni k CROSS JOIN dbo.Stacje s CROSS JOIN dbo.Produkty p
 WHERE p.KodProduktu = 'PL006'
 OPTION (MAXDOP 1);
 GO
 
-/* indeks na cenniku - kluczowy dla zlaczen w generatorze i w ETL */
 CREATE INDEX IX_CennikDnia_DataStacjaProdukt ON dbo.CennikDnia (DataSprzedazy, StacjaID, ProduktID)
     INCLUDE (CenaZakupuNetto, CenaSprzedazyNetto);
 GO
 
-/* ============================================================================
-   6. GENERATOR: SPRZEDAZ PALIW
-   Generowanie partiami miesiecznymi: losowe wartosci materializowane do #temp
-   (kolumny), a zlaczenia wykonywane po kolumnach (hash join) - bez zlaczen
-   po wyrazeniach z CHECKSUM, ktore powodowaly plany nested loops.
-   ============================================================================ */
-DECLARE @PromPaliwa INT = (SELECT Liczba FROM dbo.GenPromocjaLiczba WHERE Kategoria = 'Paliwa');
+-- 6. Generator: SPRZEDAZ PALIW Generowanie partiami
+DECLARE @PromPaliwa INT = (SELECT Liczba FROM #GenPromocjaLiczba WHERE Kategoria = 'Paliwa');
 
 IF OBJECT_ID('tempdb..#BPaliw') IS NOT NULL DROP TABLE #BPaliw;
+-- Tabela tymczasowa: #BPaliw
 CREATE TABLE #BPaliw (
     DataID INT NOT NULL, StacjaID INT NOT NULL, N INT NOT NULL,
     ProduktKod NVARCHAR(15) NOT NULL, KlientID INT NOT NULL, Rn INT NOT NULL,
@@ -1050,7 +666,7 @@ CREATE TABLE #BPaliw (
 DECLARE @i INT = 0, @Mies INT, @Od INT, @Do INT, @Wiersze INT;
 DECLARE @Miesiace TABLE (Id INT IDENTITY(1,1), Od INT, Do INT);
 INSERT INTO @Miesiace (Od, Do)
-SELECT MIN(DataID), MAX(DataID) FROM dbo.KalendarzDni GROUP BY Rok, Miesiac ORDER BY 1;
+SELECT MIN(DataID), MAX(DataID) FROM #KalendarzDni GROUP BY Rok, Miesiac ORDER BY 1;
 SELECT @Mies = COUNT(*) FROM @Miesiace;
 
 WHILE @i < @Mies
@@ -1066,8 +682,8 @@ BEGIN
            CASE WHEN r.B < 52 THEN 1 ELSE 2 + r.E % 3000 END,
            1 + r.D % 6,
            r.F, r.G, r.H
-    FROM dbo.GenStacjaDzien sd
-    JOIN dbo.Tally t ON t.N <= sd.LiczbaTransakcjiPaliw
+    FROM #GenStacjaDzien sd
+    JOIN #Tally t ON t.N <= sd.LiczbaTransakcjiPaliw
     CROSS APPLY (SELECT A = dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'A')) % 100,
                         B = dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'B')) % 100,
                         D = dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'D')),
@@ -1102,20 +718,20 @@ BEGIN
                   THEN ROUND(il.Ilosc * COALESCE(cn.CenaSprzedazyNetto, 3.200) * b.Rabat / 1000.0, 2)
                   ELSE 0 END AS DECIMAL(10,2))
     FROM #BPaliw b
-    JOIN dbo.KalendarzDni k        ON k.DataID = b.DataID
+    JOIN #KalendarzDni k        ON k.DataID = b.DataID
     JOIN dbo.Produkty p            ON p.KodProduktu = b.ProduktKod
     LEFT JOIN dbo.CennikDnia cn    ON cn.DataSprzedazy = k.Data AND cn.StacjaID = b.StacjaID AND cn.ProduktID = p.ProduktID
     JOIN dbo.Klienci kl            ON kl.KlientID = b.KlientID
-    JOIN dbo.GenPracownikStacja ps ON ps.StacjaID = b.StacjaID AND ps.Rn = b.Rn
+    JOIN #GenPracownikStacja ps ON ps.StacjaID = b.StacjaID AND ps.Rn = b.Rn
     CROSS APPLY (SELECT RG = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'GH')) % 100,
                         RP = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'PL')) % 100,
                         RProm = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'PR')) % 100,
                         RPromK = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'PK')),
                         RUrz = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'UR'))) r2
-    LEFT JOIN dbo.GenPromocjaKategoria pr ON pr.Kategoria = 'Paliwa'
+    LEFT JOIN #GenPromocjaKategoria pr ON pr.Kategoria = 'Paliwa'
            AND pr.Rn = CASE WHEN r2.RProm < 25 THEN 1 + (r2.RPromK % @PromPaliwa) ELSE -1 END
-    JOIN dbo.GenUrzadzenieLiczba gl ON gl.StacjaID = b.StacjaID AND gl.TypUrzadzenia = 'Dystrybutor paliwa'
-    JOIN dbo.GenUrzadzenieStacja gu ON gu.StacjaID = gl.StacjaID AND gu.TypUrzadzenia = gl.TypUrzadzenia
+    JOIN #GenUrzadzenieLiczba gl ON gl.StacjaID = b.StacjaID AND gl.TypUrzadzenia = 'Dystrybutor paliwa'
+    JOIN #GenUrzadzenieStacja gu ON gu.StacjaID = gl.StacjaID AND gu.TypUrzadzenia = gl.TypUrzadzenia
                                    AND gu.Rn = 1 + (r2.RUrz % gl.Liczba)
     CROSS APPLY (SELECT Ilosc = CASE p.KodProduktu
                                     WHEN 'PL001' THEN 18 + b.Rnd % 40
@@ -1131,12 +747,11 @@ END
 DROP TABLE #BPaliw;
 GO
 
-/* ============================================================================
-   7. GENERATOR: SPRZEDAZ W SKLEPIE (partiami miesiecznymi)
-   ============================================================================ */
-DECLARE @PromSklep INT = (SELECT Liczba FROM dbo.GenPromocjaLiczba WHERE Kategoria = 'Sklep');
+-- 7. Generator: SPRZEDAZ W SKLEPIE (partiami miesiecznymi)
+DECLARE @PromSklep INT = (SELECT Liczba FROM #GenPromocjaLiczba WHERE Kategoria = 'Sklep');
 
 IF OBJECT_ID('tempdb..#BSklep') IS NOT NULL DROP TABLE #BSklep;
+-- Tabela tymczasowa: #BSklep
 CREATE TABLE #BSklep (
     DataID INT NOT NULL, StacjaID INT NOT NULL, N INT NOT NULL,
     ProduktKod NVARCHAR(15) NOT NULL, KlientID INT NOT NULL, Rn INT NOT NULL,
@@ -1146,7 +761,7 @@ CREATE TABLE #BSklep (
 DECLARE @i INT = 0, @Mies INT, @Od INT, @Do INT, @Wiersze INT;
 DECLARE @Miesiace TABLE (Id INT IDENTITY(1,1), Od INT, Do INT);
 INSERT INTO @Miesiace (Od, Do)
-SELECT MIN(DataID), MAX(DataID) FROM dbo.KalendarzDni GROUP BY Rok, Miesiac ORDER BY 1;
+SELECT MIN(DataID), MAX(DataID) FROM #KalendarzDni GROUP BY Rok, Miesiac ORDER BY 1;
 SELECT @Mies = COUNT(*) FROM @Miesiace;
 
 WHILE @i < @Mies
@@ -1161,8 +776,8 @@ BEGIN
            CASE WHEN r.B < 62 THEN 1 ELSE 2 + r.E % 3000 END,
            1 + r.D % 6,
            r.F, r.G
-    FROM dbo.GenStacjaDzien sd
-    JOIN dbo.Tally t ON t.N <= sd.LiczbaPozycjiSklepu
+    FROM #GenStacjaDzien sd
+    JOIN #Tally t ON t.N <= sd.LiczbaPozycjiSklepu
     CROSS APPLY (SELECT P = 1 + dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'SP')) % 24,
                         B = dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'SB')) % 100,
                         D = dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'SD')),
@@ -1192,15 +807,15 @@ BEGIN
         q.IloscSztuk, p.CenaNetto,
         CAST(CASE WHEN kl.Segment = 'B2B' THEN ROUND(q.IloscSztuk * p.CenaNetto * b.Rabat / 1000.0, 2) ELSE 0 END AS DECIMAL(10,2))
     FROM #BSklep b
-    JOIN dbo.KalendarzDni k        ON k.DataID = b.DataID
+    JOIN #KalendarzDni k        ON k.DataID = b.DataID
     JOIN dbo.Produkty p            ON p.KodProduktu = b.ProduktKod
     JOIN dbo.Klienci kl            ON kl.KlientID = b.KlientID
-    JOIN dbo.GenPracownikStacja ps ON ps.StacjaID = b.StacjaID AND ps.Rn = b.Rn
+    JOIN #GenPracownikStacja ps ON ps.StacjaID = b.StacjaID AND ps.Rn = b.Rn
     CROSS APPLY (SELECT RG = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'GH')) % 100,
                         RP = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'PL')) % 100,
                         RProm = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'PR')) % 100,
                         RPromK = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'PK'))) r2
-    LEFT JOIN dbo.GenPromocjaKategoria pr ON pr.Kategoria = 'Sklep'
+    LEFT JOIN #GenPromocjaKategoria pr ON pr.Kategoria = 'Sklep'
            AND pr.Rn = CASE WHEN r2.RProm < 25 THEN 1 + (r2.RPromK % @PromSklep) ELSE -1 END
     CROSS APPLY (SELECT IloscSztuk = CASE WHEN b.Rnd % 100 < 82 THEN 1 WHEN b.Rnd % 100 < 95 THEN 2 ELSE 3 END) q
     OPTION (MAXDOP 1);
@@ -1210,12 +825,11 @@ END
 DROP TABLE #BSklep;
 GO
 
-/* ============================================================================
-   8. GENERATOR: USLUGI (myjnia, serwis) - partiami miesiecznymi
-   ============================================================================ */
-DECLARE @PromUslugi INT = (SELECT Liczba FROM dbo.GenPromocjaLiczba WHERE Kategoria = 'Uslugi');
+-- 8. Generator: USLUGI (myjnia, serwis) partiami
+DECLARE @PromUslugi INT = (SELECT Liczba FROM #GenPromocjaLiczba WHERE Kategoria = 'Uslugi');
 
 IF OBJECT_ID('tempdb..#BUslugi') IS NOT NULL DROP TABLE #BUslugi;
+-- Tabela tymczasowa: #BUslugi
 CREATE TABLE #BUslugi (
     DataID INT NOT NULL, StacjaID INT NOT NULL, N INT NOT NULL,
     ProduktKod NVARCHAR(15) NOT NULL, KlientID INT NOT NULL, Rn INT NOT NULL,
@@ -1225,7 +839,7 @@ CREATE TABLE #BUslugi (
 DECLARE @i INT = 0, @Mies INT, @Od INT, @Do INT, @Wiersze INT;
 DECLARE @Miesiace TABLE (Id INT IDENTITY(1,1), Od INT, Do INT);
 INSERT INTO @Miesiace (Od, Do)
-SELECT MIN(DataID), MAX(DataID) FROM dbo.KalendarzDni GROUP BY Rok, Miesiac ORDER BY 1;
+SELECT MIN(DataID), MAX(DataID) FROM #KalendarzDni GROUP BY Rok, Miesiac ORDER BY 1;
 SELECT @Mies = COUNT(*) FROM @Miesiace;
 
 WHILE @i < @Mies
@@ -1241,8 +855,8 @@ BEGIN
            CASE WHEN r.B < 70 THEN 1 ELSE 2 + r.E % 3000 END,
            1 + r.D % 6,
            r.F
-    FROM dbo.GenStacjaDzien sd
-    JOIN dbo.Tally t ON t.N <= sd.LiczbaUslug
+    FROM #GenStacjaDzien sd
+    JOIN #Tally t ON t.N <= sd.LiczbaUslug
     CROSS APPLY (SELECT A = dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'UA')) % 100,
                         B = dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'UB')) % 100,
                         D = dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'UD')),
@@ -1274,22 +888,22 @@ BEGIN
         u.Czas, p.CenaNetto,
         CAST(CASE WHEN kl.Segment = 'B2B' THEN ROUND(p.CenaNetto * b.Rabat / 1000.0, 2) ELSE 0 END AS DECIMAL(10,2))
     FROM #BUslugi b
-    JOIN dbo.KalendarzDni k        ON k.DataID = b.DataID
+    JOIN #KalendarzDni k        ON k.DataID = b.DataID
     JOIN dbo.Stacje st             ON st.StacjaID = b.StacjaID
     JOIN dbo.Produkty p            ON p.KodProduktu = b.ProduktKod
     JOIN dbo.Klienci kl            ON kl.KlientID = b.KlientID
-    JOIN dbo.GenPracownikStacja ps ON ps.StacjaID = b.StacjaID AND ps.Rn = b.Rn
-    JOIN dbo.GenPogodaDzien gpd    ON gpd.DataID = b.DataID AND gpd.StacjaID = b.StacjaID
+    JOIN #GenPracownikStacja ps ON ps.StacjaID = b.StacjaID AND ps.Rn = b.Rn
+    JOIN #GenPogodaDzien gpd    ON gpd.DataID = b.DataID AND gpd.StacjaID = b.StacjaID
     CROSS APPLY (SELECT RG = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'GH')) % 100,
                         RP = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'PL')) % 100,
                         RProm = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'PR')) % 100,
                         RPromK = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'PK')),
                         RUrz = dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.N, 'UR'))) r2
-    LEFT JOIN dbo.GenPromocjaKategoria pr ON pr.Kategoria = 'Uslugi'
+    LEFT JOIN #GenPromocjaKategoria pr ON pr.Kategoria = 'Uslugi'
            AND pr.Rn = CASE WHEN r2.RProm < 25 THEN 1 + (r2.RPromK % @PromUslugi) ELSE -1 END
-    JOIN dbo.GenUrzadzenieLiczba gl ON gl.StacjaID = b.StacjaID
+    JOIN #GenUrzadzenieLiczba gl ON gl.StacjaID = b.StacjaID
         AND gl.TypUrzadzenia = CASE WHEN b.ProduktKod IN ('US001','US002','US003') AND st.CzyMaMyjnie = 1 THEN 'Myjnia' ELSE 'Kompresor' END
-    JOIN dbo.GenUrzadzenieStacja gu ON gu.StacjaID = gl.StacjaID AND gu.TypUrzadzenia = gl.TypUrzadzenia
+    JOIN #GenUrzadzenieStacja gu ON gu.StacjaID = gl.StacjaID AND gu.TypUrzadzenia = gl.TypUrzadzenia
                                    AND gu.Rn = 1 + (r2.RUrz % gl.Liczba)
     CROSS APPLY (SELECT Czas = CASE p.KodProduktu WHEN 'US001' THEN 8 WHEN 'US002' THEN 15 WHEN 'US003' THEN 5
                                                   WHEN 'US004' THEN 30 WHEN 'US005' THEN 4 ELSE 60 END) u
@@ -1300,9 +914,7 @@ END
 DROP TABLE #BUslugi;
 GO
 
-/* ============================================================================
-   9. GENERATOR: DOSTAWY PALIW (uzupelnianie zbiornikow co 3 dni)
-   ============================================================================ */
+-- 9. Generator: DOSTAWY PALIW (uzupelnianie zbiornikow co 3
 ;WITH SprzedazDnia AS (
     SELECT sp.StacjaID, sp.ProduktID, CONVERT(INT, CONVERT(char(8), sp.DataSprzedazy, 112)) AS DataID, SUM(sp.IloscLitrow) AS Litry
     FROM dbo.SprzedazPaliw sp
@@ -1323,20 +935,19 @@ SELECT
     CAST(ROUND(d.Litry3Dni * cn.CenaZakupuNetto * 0.015, 2) AS DECIMAL(10,2)),
     CAST(1 AS TINYINT)
 FROM Dostawy d
-JOIN dbo.KalendarzDni k ON k.DataID = d.DataID
+JOIN #KalendarzDni k ON k.DataID = d.DataID
 JOIN dbo.Produkty p ON p.ProduktID = d.ProduktID
 JOIN dbo.CennikDnia cn ON cn.DataSprzedazy = k.Data AND cn.StacjaID = d.StacjaID AND cn.ProduktID = d.ProduktID
 CROSS APPLY (SELECT DostawcaID = CASE
-        WHEN p.KodProduktu IN ('PL002','PL004') THEN 2   -- PB98 / ON Premium -> BalticFuel
-        WHEN p.KodProduktu = 'PL005' THEN 3              -- LPG -> VistulaOil
-        WHEN p.KodProduktu = 'PL003' AND k.Rok >= 2025 THEN 4  -- od 2025 ON -> SilesiaPetro
+        WHEN p.KodProduktu IN ('PL002','PL004') THEN 2
+        WHEN p.KodProduktu = 'PL005' THEN 3
+        WHEN p.KodProduktu = 'PL003' AND k.Rok >= 2025 THEN 4
         ELSE 1 END) ds
-WHERE ((d.DataID % 3) = (d.StacjaID + d.ProduktID) % 3)   -- dostawa co 3 dni (rozlozona w czasie)
+WHERE ((d.DataID % 3) = (d.StacjaID + d.ProduktID) % 3)
   AND d.Litry3Dni IS NOT NULL
 OPTION (MAXDOP 1);
 GO
 
-/* dostawy towarow sklepowych (okazjonalne, 18% stacji-dni) */
 INSERT INTO dbo.Dostawy (NrDostawy, DataDostawy, StacjaID, ProduktID, DostawcaID, IloscDostarczona, CenaZakupuJedn, KosztTransportu, RabatDostawcy, LiczbaCystern)
 SELECT
     'WZS' + CONVERT(char(8), k.DataID) + '-' + RIGHT('000' + CAST(sd.StacjaID AS varchar(4)), 4) + '-' + RIGHT('000' + CAST(t.N AS varchar(4)), 4),
@@ -1345,9 +956,9 @@ SELECT
     CAST(q.Ilosc AS DECIMAL(12,3)), p.KosztNetto,
     CAST(ROUND(120 + (dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'KTS')) % 300), 2) AS DECIMAL(10,2)),
     CAST(ROUND(q.Ilosc * p.KosztNetto * 0.01, 2) AS DECIMAL(10,2)), 1
-FROM dbo.GenStacjaDzien sd
-JOIN dbo.KalendarzDni k ON k.DataID = sd.DataID
-JOIN dbo.Tally t ON t.N <= 2
+FROM #GenStacjaDzien sd
+JOIN #KalendarzDni k ON k.DataID = sd.DataID
+JOIN #Tally t ON t.N <= 2
 CROSS APPLY (SELECT R = dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'SKD')) % 100) r0
 CROSS APPLY (SELECT R = 1 + (dbo.fnRnd(CONCAT_WS('|', sd.DataID, sd.StacjaID, t.N, 'SKP')) % 24)) pk
 JOIN dbo.Produkty p ON p.KodProduktu = 'SK' + RIGHT('000' + CAST(pk.R AS varchar(4)), 3)
@@ -1357,9 +968,7 @@ WHERE sd.LiczbaPozycjiSklepu IS NOT NULL
 OPTION (MAXDOP 1);
 GO
 
-/* ============================================================================
-   10. GENERATOR: STANY ZBIORNIKOW (migawka dzienna, bilans ciagly)
-   ============================================================================ */
+-- 10. Generator: STANY ZBIORNIKOW (migawka dzienna, bilans
 ;WITH SprzedazDnia AS (
     SELECT sp.StacjaID, sp.ProduktID, CONVERT(INT, CONVERT(char(8), sp.DataSprzedazy, 112)) AS DataID, SUM(sp.IloscLitrow) AS Litry
     FROM dbo.SprzedazPaliw sp GROUP BY sp.StacjaID, sp.ProduktID, CONVERT(INT, CONVERT(char(8), sp.DataSprzedazy, 112))
@@ -1370,8 +979,8 @@ GO
 ), Baza AS (
     SELECT k.DataID, k.Data, k.Miesiac, gp.StacjaID, gp.ProduktID, gp.PojemnoscLitrow,
            ISNULL(sd.Litry, 0) AS Sprzedaz, ISNULL(dd.Litry, 0) AS Dostawa, ISNULL(dd.Liczba, 0) AS LiczbaDostaw
-    FROM dbo.KalendarzDni k
-    CROSS JOIN dbo.GenPojemnosc gp
+    FROM #KalendarzDni k
+    CROSS JOIN #GenPojemnosc gp
     LEFT JOIN SprzedazDnia sd ON sd.DataID = k.DataID AND sd.StacjaID = gp.StacjaID AND sd.ProduktID = gp.ProduktID
     LEFT JOIN DostawyDnia dd ON dd.DataID = k.DataID AND dd.StacjaID = gp.StacjaID AND dd.ProduktID = gp.ProduktID
 ), Bilans AS (
@@ -1395,22 +1004,17 @@ SELECT
          + (dbo.fnRnd(CONCAT_WS('|', b.DataID, b.StacjaID, b.ProduktID)) % 7) AS TINYINT),
     CAST(b.LiczbaDostaw AS TINYINT)
 FROM Bilans b
-JOIN dbo.GenPogodaDzien gpd ON gpd.DataID = b.DataID AND gpd.StacjaID = b.StacjaID
+JOIN #GenPogodaDzien gpd ON gpd.DataID = b.DataID AND gpd.StacjaID = b.StacjaID
 OPTION (MAXDOP 1);
 GO
 
-/* ============================================================================
-   11. GENERATOR: BUDZET / PLAN (miesiac x stacja x produkt)
-   Plan liczony z realnej sprzedazy miesiecznej z losowym odchyleniem 0,92-1,08,
-   zeby realizacja planu byla zroznicowana (KPI nie sa ani wszystkie zielone,
-   ani wszystkie czerwone).
-   ============================================================================ */
+-- 11. Generator: BUDZET / PLAN (miesiac x stacja x produkt)
 ;WITH Miesiace AS (
     SELECT DISTINCT k.Rok, k.Miesiac,
            DATEFROMPARTS(k.Rok, k.Miesiac, 1) AS DataMiesiaca,
            CONVERT(INT, CONVERT(char(8), DATEFROMPARTS(k.Rok, k.Miesiac, 1), 112)) AS DataID,
            CAST(DAY(EOMONTH(DATEFROMPARTS(k.Rok, k.Miesiac, 1))) AS TINYINT) AS LiczbaDni
-    FROM dbo.KalendarzDni k
+    FROM #KalendarzDni k
 ), Fakty AS (
     SELECT CONVERT(INT, CONVERT(char(8), sp.DataSprzedazy, 112)) / 100 * 100 + 1 AS DataID,
            sp.StacjaID, sp.ProduktID, sp.IloscLitrow AS Ilosc,
@@ -1454,11 +1058,7 @@ CROSS APPLY (SELECT PlanIlosc = CAST(ROUND(ISNULL(a.Ilosc, 0) * v.Wsp, 3) AS DEC
 OPTION (MAXDOP 1);
 GO
 
-/* ============================================================================
-   12. GENERATOR: PROGRAM LOJALNOSCIOWY
-   Kazda operacja punktowa pochodzi z rzeczywistej transakcji klienta
-   zarejestrowanego (KlientID > 1) - paliwo lub sklep (probkowanie 18%).
-   ============================================================================ */
+-- 12. Generator: PROGRAM LOJALNOSCIOWY Kazda operacja
 INSERT INTO dbo.ProgramLojalnosciowy (NrOperacji, DataOperacji, Godzina, StacjaID, KlientID, KodPlatnosci, KodPromocji,
                                       PunktyNaliczone, PunktyWydane, WartoscNagrodyNetto, KosztNagrodyNetto, LiczbaOperacji)
 SELECT 'L' + z.NrDok, z.DataSprzedazy, z.Godzina, z.StacjaID, z.KlientID, z.KodPlatnosci, z.KodPromocji,
@@ -1490,17 +1090,12 @@ FROM (
 OPTION (MAXDOP 1);
 GO
 
-/* ============================================================================
-   13. GENERATOR: KOSZTY OPERACYJNE (miesiac x stacja x kategoria)
-   Baza kosztowa zalezy od klasy stacji (A/B/C), skladniki sumuja sie do 100%,
-   energia elektryczna ma sezonowosc (ogrzewanie zima, klimatyzacja latem),
-   roczny czynnik inflacyjny 1,00 / 1,04 / 1,08.
-   ============================================================================ */
+-- 13. Generator: KOSZTY OPERACYJNE (miesiac x stacja x
 ;WITH Miesiace AS (
     SELECT DISTINCT k.Rok, k.Miesiac,
            DATEFROMPARTS(k.Rok, k.Miesiac, 1) AS DataMiesiaca,
            CONVERT(INT, CONVERT(char(8), DATEFROMPARTS(k.Rok, k.Miesiac, 1), 112)) AS DataID
-    FROM dbo.KalendarzDni k
+    FROM #KalendarzDni k
 ), Kat AS (
     SELECT KategoriaKosztu AS Kategoria, (UdzialProc / 100.0) AS Udzial
     FROM dbo.KategorieKosztow
@@ -1531,10 +1126,7 @@ CROSS APPLY (SELECT KwotaNetto = CAST(ROUND(b.BazaMiesieczna * kt.Udzial
 OPTION (MAXDOP 1);
 GO
 
-/* ============================================================================
-   14. GENERATOR: STRATY INWENTARYZACYJNE (miesiac x stacja x produkt sklepu)
-   Ubytek 0,3-2,8% sprzedazy miesiecznej wybranych produktow (probka 60% kombinacji).
-   ============================================================================ */
+-- 14. Generator: STRATY INWENTARYZACYJNE (miesiac x stacja
 ;WITH SprzedazMies AS (
     SELECT CONVERT(INT, CONVERT(char(8), sk.DataSprzedazy, 112)) / 100 * 100 + 1 AS DataID,
            sk.StacjaID, sk.ProduktID,
@@ -1553,7 +1145,7 @@ SELECT CONVERT(DATE, CAST(sm.DataID AS char(8)), 112),
        CAST(1 + dbo.fnRnd(CONCAT_WS('|', sm.DataID, sm.StacjaID, sm.ProduktID, 'LZ')) % 3 AS TINYINT)
 FROM SprzedazMies sm
 JOIN dbo.Produkty p ON p.ProduktID = sm.ProduktID
-JOIN dbo.GenPracownikStacja ps ON ps.StacjaID = sm.StacjaID
+JOIN #GenPracownikStacja ps ON ps.StacjaID = sm.StacjaID
      AND ps.Rn = 1 + (dbo.fnRnd(CONCAT_WS('|', sm.DataID, sm.StacjaID, sm.ProduktID, 'PRAC')) % ps.Liczba)
 CROSS APPLY (SELECT IloscUbytku = CAST(ROUND(sm.IloscSztuk * (0.003 + (dbo.fnRnd(CONCAT_WS('|', sm.DataID, sm.StacjaID, sm.ProduktID, 'UB')) % 26) / 10000.0), 3) AS DECIMAL(12,3))) u
 WHERE dbo.fnRnd(CONCAT_WS('|', sm.DataID, sm.StacjaID, sm.ProduktID, 'STR')) % 100 < 60
@@ -1561,16 +1153,12 @@ WHERE dbo.fnRnd(CONCAT_WS('|', sm.DataID, sm.StacjaID, sm.ProduktID, 'STR')) % 1
 OPTION (MAXDOP 1);
 GO
 
-/* ============================================================================
-   15. GENERATOR: AWARIE SERWISOWE
-   Prawdopodobienstwo awarii rosnie przy pogodzie negatywnej (mroz, deszcz,
-   snieg, burza) i na stacjach klasy A (wiecej urzadzen).
-   ============================================================================ */
+-- 15. Generator: AWARIE SERWISOWE Prawdopodobienstwo awarii
 ;WITH Dni AS (
     SELECT k.DataID, k.Data, s.StacjaID, s.KlasaStacji, gpd.KodPogody, w.WplywNaMyjnie, w.CzyMroz, w.TypPogody
-    FROM dbo.KalendarzDni k
+    FROM #KalendarzDni k
     CROSS JOIN dbo.Stacje s
-    JOIN dbo.GenPogodaDzien gpd ON gpd.DataID = k.DataID AND gpd.StacjaID = s.StacjaID
+    JOIN #GenPogodaDzien gpd ON gpd.DataID = k.DataID AND gpd.StacjaID = s.StacjaID
     JOIN dbo.Pogody w ON w.KodPogody = gpd.KodPogody
 ), Zdarzenia AS (
     SELECT d.Data, d.DataID, d.StacjaID, d.KodPogody,
@@ -1598,26 +1186,22 @@ SELECT 'AW' + CONVERT(char(8), z.DataID) + '-' + RIGHT('000' + CAST(z.StacjaID A
        CAST(ROUND((30 + (dbo.fnRnd(CONCAT_WS('|', z.DataID, z.StacjaID, t.N, 'FP')) % 45) * 10) / 60.0
                   * (60 + (dbo.fnRnd(CONCAT_WS('|', z.DataID, z.StacjaID, t.N, 'FS')) % 120)), 2) AS DECIMAL(12,2))
 FROM Zdarzenia z
-JOIN dbo.Tally t ON t.N <= z.N
-JOIN dbo.GenPracownikStacja ps ON ps.StacjaID = z.StacjaID
+JOIN #Tally t ON t.N <= z.N
+JOIN #GenPracownikStacja ps ON ps.StacjaID = z.StacjaID
      AND ps.Rn = 1 + (dbo.fnRnd(CONCAT_WS('|', z.DataID, z.StacjaID, t.N, 'PRAC')) % ps.Liczba)
-JOIN dbo.GenUrzadzenieWszystkie gu ON gu.StacjaID = z.StacjaID
+JOIN #GenUrzadzenieWszystkie gu ON gu.StacjaID = z.StacjaID
      AND gu.Rn = 1 + (dbo.fnRnd(CONCAT_WS('|', z.DataID, z.StacjaID, t.N, 'URZ')) % gu.Liczba)
 OPTION (MAXDOP 1);
 GO
 
-/* ============================================================================
-   16. GENERATOR: OPINIE I REKLAMACJE (ankieta NPS / zgloszenie reklamacyjne)
-   Oceny sa nizsze w dniach z awaria i przy pogodzie negatywnej, a czas
-   rozpatrzenia reklamacji - dluzszy. Probka: 78% stacji-dni.
-   ============================================================================ */
+-- 16. Generator: OPINIE I REKLAMACJE (ankieta NPS /
 ;WITH Dni AS (
     SELECT k.DataID, k.Data, s.StacjaID, gpd.KodPogody, w.WplywNaMyjnie,
            CASE WHEN EXISTS (SELECT 1 FROM dbo.AwarieSerwis a
                              WHERE a.DataZdarzenia = k.Data AND a.StacjaID = s.StacjaID) THEN 1 ELSE 0 END AS CzyAwaria
-    FROM dbo.KalendarzDni k
+    FROM #KalendarzDni k
     CROSS JOIN dbo.Stacje s
-    JOIN dbo.GenPogodaDzien gpd ON gpd.DataID = k.DataID AND gpd.StacjaID = s.StacjaID
+    JOIN #GenPogodaDzien gpd ON gpd.DataID = k.DataID AND gpd.StacjaID = s.StacjaID
     JOIN dbo.Pogody w ON w.KodPogody = gpd.KodPogody
 ), Ankiety AS (
     SELECT d.Data, d.DataID, d.StacjaID, d.KodPogody, d.WplywNaMyjnie, d.CzyAwaria,
@@ -1631,7 +1215,7 @@ GO
 ), Oceny AS (
     SELECT a.*,
            a.CzyAwaria AS Awaria,
-           /* kara za awarie i pogode negatywna */
+
            CASE WHEN a.CzyAwaria = 1 THEN 1 ELSE 0 END + CASE WHEN a.WplywNaMyjnie = 'Negatywny' THEN 1 ELSE 0 END AS Kara,
            CASE WHEN a.R1 < 45 THEN 5 WHEN a.R1 < 75 THEN 4 WHEN a.R1 < 92 THEN 3 WHEN a.R1 < 98 THEN 2 ELSE 1 END AS OcenaBaza,
            CASE WHEN a.R2 < 40 THEN 5 WHEN a.R2 < 72 THEN 4 WHEN a.R2 < 90 THEN 3 WHEN a.R2 < 97 THEN 2 ELSE 1 END AS CzystoscBaza,
@@ -1655,63 +1239,7 @@ SELECT 'OP' + CONVERT(char(8), o.DataID) + '-' + RIGHT('000' + CAST(o.StacjaID A
        CAST(CASE WHEN o.NpsBaza - o.Kara * 2 <= 6 AND o.R1 % 100 < 45 THEN 10 + (o.R2 % 70) ELSE 0 END AS DECIMAL(10,2)),
        CASE WHEN o.NpsBaza - o.Kara * 2 <= 6 THEN 1 ELSE 0 END
 FROM Oceny o
-JOIN dbo.GenPracownikStacja ps ON ps.StacjaID = o.StacjaID
+JOIN #GenPracownikStacja ps ON ps.StacjaID = o.StacjaID
      AND ps.Rn = 1 + (dbo.fnRnd(CONCAT_WS('|', o.DataID, o.StacjaID, 'PRAC')) % ps.Liczba)
 OPTION (MAXDOP 1);
-GO
-
-/* ============================================================================
-   17. PODSUMOWANIE I KONTROLA DIAGNOSTYCZNA
-   ============================================================================ */
-SELECT 'Stacje' AS Tabela, COUNT(*) AS Wiersze FROM dbo.Stacje
-UNION ALL SELECT 'Produkty', COUNT(*) FROM dbo.Produkty
-UNION ALL SELECT 'Dostawcy', COUNT(*) FROM dbo.Dostawcy
-UNION ALL SELECT 'Klienci', COUNT(*) FROM dbo.Klienci
-UNION ALL SELECT 'Pracownicy', COUNT(*) FROM dbo.Pracownicy
-UNION ALL SELECT 'CzasDnia', COUNT(*) FROM dbo.CzasDnia
-UNION ALL SELECT 'Platnosci', COUNT(*) FROM dbo.Platnosci
-UNION ALL SELECT 'Pogody', COUNT(*) FROM dbo.Pogody
-UNION ALL SELECT 'Promocje', COUNT(*) FROM dbo.Promocje
-UNION ALL SELECT 'KategorieKosztow', COUNT(*) FROM dbo.KategorieKosztow
-UNION ALL SELECT 'Urzadzenia', COUNT(*) FROM dbo.Urzadzenia
-UNION ALL SELECT 'Konkurenci', COUNT(*) FROM dbo.Konkurenci
-UNION ALL SELECT 'CennikDnia', COUNT(*) FROM dbo.CennikDnia
-UNION ALL SELECT 'SprzedazPaliw', COUNT(*) FROM dbo.SprzedazPaliw
-UNION ALL SELECT 'SprzedazSklepu', COUNT(*) FROM dbo.SprzedazSklepu
-UNION ALL SELECT 'Uslugi', COUNT(*) FROM dbo.Uslugi
-UNION ALL SELECT 'Dostawy', COUNT(*) FROM dbo.Dostawy
-UNION ALL SELECT 'StanyZbiornikow', COUNT(*) FROM dbo.StanyZbiornikow
-UNION ALL SELECT 'BudzetPlan', COUNT(*) FROM dbo.BudzetPlan
-UNION ALL SELECT 'ProgramLojalnosciowy', COUNT(*) FROM dbo.ProgramLojalnosciowy
-UNION ALL SELECT 'AwarieSerwis', COUNT(*) FROM dbo.AwarieSerwis
-UNION ALL SELECT 'KosztyOperacyjne', COUNT(*) FROM dbo.KosztyOperacyjne
-UNION ALL SELECT 'StratyInwentaryzacja', COUNT(*) FROM dbo.StratyInwentaryzacja
-UNION ALL SELECT 'OpinieReklamacje', COUNT(*) FROM dbo.OpinieReklamacje;
-
-/* --- rozklad godzin w sprzedazy paliw (kontrola szczytow 7-9 i 16-18) --- */
-SELECT Godzina, COUNT(*) AS LiczbaTransakcji
-FROM dbo.SprzedazPaliw
-GROUP BY Godzina
-ORDER BY Godzina;
-
-/* --- rozklad metod platnosci w sprzedazy paliw --- */
-SELECT KodPlatnosci, COUNT(*) AS LiczbaTransakcji
-FROM dbo.SprzedazPaliw
-GROUP BY KodPlatnosci
-ORDER BY KodPlatnosci;
-
-/* --- udzial promocji (powinien byc ok. 20-30% transakcji) --- */
-SELECT SUM(CASE WHEN KodPromocji = 'PR000' THEN 0 ELSE 1 END) * 100.0 / COUNT(*) AS UdzialPromocjiProc
-FROM dbo.SprzedazPaliw;
-
-/* --- rozklad profili pogodowych --- */
-SELECT KodPogody, COUNT(*) AS LiczbaStacjiDni
-FROM dbo.GenPogodaDzien
-GROUP BY KodPogody
-ORDER BY KodPogody;
-
-/* --- udzial transakcji klientow zarejestrowanych w programie lojalnosciowym --- */
-SELECT COUNT(*) AS OperacjeLojalnosciowe,
-       SUM(CAST(PunktyWydane AS bigint)) * 100.0 / NULLIF(SUM(CAST(PunktyNaliczone AS bigint)), 0) AS SpalaniePunktowProc
-FROM dbo.ProgramLojalnosciowy;
 GO

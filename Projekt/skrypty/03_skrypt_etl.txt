@@ -1,13 +1,6 @@
-SET QUOTED_IDENTIFIER ON;   -- wymagane dla tabel z kolumnami wyliczanymi PERSISTED
+SET QUOTED_IDENTIFIER ON;
 GO
-/* ============================================================================
-   PROJEKT OLAP - SIEĆ STACJI PALIW "PetroNet"
-   Plik: 03_skrypt_etl.txt
-   Skrypt ladowania danych (ETL) ze zrodla ZrodloPaliwa do hurtowni HurtowniaPaliwa
-   Procedury w schemacie etl + tabela logowania + orkiestrator etl.UruchomEtl
-   Instancja: localhost\SQL2025SETAB  (parametr domyslny)
-   Kolejnosc: 12 wymiarow (MERGE SCD typ 1) -> 12 tabel faktow (WHERE NOT EXISTS)
-   ============================================================================ */
+-- ETL: ZrodloPaliwa -> HurtowniaPaliwa
 
 USE HurtowniaPaliwa;
 GO
@@ -16,7 +9,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = 'etl')
     EXEC ('CREATE SCHEMA etl');
 GO
 
-/* ---------- dziennik ladowania ---------- */
+-- Tabela: etl.EtlLog
 IF OBJECT_ID('etl.EtlLog') IS NOT NULL DROP TABLE etl.EtlLog;
 CREATE TABLE etl.EtlLog (
     LogID      INT IDENTITY(1,1) PRIMARY KEY,
@@ -29,7 +22,6 @@ CREATE TABLE etl.EtlLog (
 );
 GO
 
-/* indeksy na kluczach biznesowych faktow - potrzebne do ladowania przyrostowego */
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FSP_NrTransakcji')
     CREATE INDEX IX_FSP_NrTransakcji ON dbo.FactSprzedazPaliw (NrTransakcji);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FSS_NrTransakcji')
@@ -44,16 +36,14 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_FCD_Klucz')
     CREATE INDEX IX_FCD_Klucz ON dbo.FactCenyDnia (DataID, StacjaID, ProduktID);
 GO
 
-/* ============================================================================
-   FUNKCJA POMOCNICZA: data Wielkanocy (algorytm Gaussa / Meeusa-Jonesa-Butchera)
-   ============================================================================ */
 IF OBJECT_ID('etl.fnWielkanoc') IS NOT NULL DROP FUNCTION etl.fnWielkanoc;
 GO
+-- Funkcja: etl.fnWielkanoc
 CREATE FUNCTION etl.fnWielkanoc (@rok INT)
 RETURNS DATE
 AS
 BEGIN
-    /* zmienne deklarowane osobno - inicjalizator nie moze odwolywac sie do innych zmiennych z tego samego DECLARE */
+
     DECLARE @a INT, @b INT, @c INT, @d INT, @e INT, @f INT, @g INT, @h INT, @i INT, @k INT, @l INT, @m INT,
             @mies INT, @dzien INT;
     SET @a = @rok % 19;
@@ -74,15 +64,12 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   1. WYMIAR CZASU (klucz inteligentny yyyymmdd)
-   ============================================================================ */
+-- Procedura: etl.LoadDimData
 CREATE OR ALTER PROCEDURE etl.LoadDimData
 AS
 BEGIN
     SET NOCOUNT ON;
 
-    /* zakres dat pochodzi z konfiguracji systemu zrodlowego */
     DECLARE @Od DATE = (SELECT DataOd FROM ZrodloPaliwa.dbo.Konfiguracja);
     DECLARE @Do DATE = (SELECT DataDo FROM ZrodloPaliwa.dbo.Konfiguracja);
     DECLARE @LiczbaDni INT = DATEDIFF(DAY, @Od, @Do) + 1;
@@ -109,26 +96,26 @@ BEGIN
             CAST(CASE WHEN MONTH(d.Data) <= 6 THEN 1 ELSE 2 END AS TINYINT)   AS Polrocze,
             CAST(YEAR(d.Data) AS SMALLINT)                                    AS Rok,
             CAST(DATEPART(ISO_WEEK, d.Data) AS TINYINT)                       AS TydzienRoku,
-            CAST(DATEDIFF(DAY, '19000101', d.Data) % 7 + 1 AS TINYINT)        AS DzienTygodnia,  -- 1 = poniedzialek
+            CAST(DATEDIFF(DAY, '19000101', d.Data) % 7 + 1 AS TINYINT)        AS DzienTygodnia,
             CASE (DATEDIFF(DAY, '19000101', d.Data) % 7)
                 WHEN 0 THEN N'poniedzialek' WHEN 1 THEN N'wtorek' WHEN 2 THEN N'sroda'
                 WHEN 3 THEN N'czwartek'     WHEN 4 THEN N'piatek' WHEN 5 THEN N'sobota'
                 ELSE N'niedziela' END                                          AS NazwaDniaTygodnia,
             CAST(CASE WHEN (DATEDIFF(DAY, '19000101', d.Data) % 7) IN (5,6) THEN 1 ELSE 0 END AS BIT) AS CzyWeekend,
             CAST(CASE WHEN
-                    (MONTH(d.Data) = 1  AND DAY(d.Data) = 1)   -- Nowy Rok
-                 OR (MONTH(d.Data) = 1  AND DAY(d.Data) = 6)   -- Trzech Kroli
-                 OR (MONTH(d.Data) = 5  AND DAY(d.Data) = 1)   -- Swieto Pracy
-                 OR (MONTH(d.Data) = 5  AND DAY(d.Data) = 3)   -- Swieto Konstytucji 3 Maja
-                 OR (MONTH(d.Data) = 8  AND DAY(d.Data) = 15)  -- Wniebowziecie NMP
-                 OR (MONTH(d.Data) = 11 AND DAY(d.Data) = 1)   -- Wszystkich Swietych
-                 OR (MONTH(d.Data) = 11 AND DAY(d.Data) = 11)  -- Swieto Niepodleglosci
-                 OR (MONTH(d.Data) = 12 AND DAY(d.Data) = 25)  -- Boze Narodzenie
-                 OR (MONTH(d.Data) = 12 AND DAY(d.Data) = 26)  -- Drugi dzien Swiat
-                 OR d.Data = etl.fnWielkanoc(YEAR(d.Data))                              -- Wielkanoc
-                 OR d.Data = DATEADD(DAY, 1,  etl.fnWielkanoc(YEAR(d.Data)))            -- Poniedzialek Wielkanocny
-                 OR d.Data = DATEADD(DAY, 49, etl.fnWielkanoc(YEAR(d.Data)))            -- Zielone Swiatki
-                 OR d.Data = DATEADD(DAY, 60, etl.fnWielkanoc(YEAR(d.Data)))            -- Boze Cialo
+                    (MONTH(d.Data) = 1  AND DAY(d.Data) = 1)
+                 OR (MONTH(d.Data) = 1  AND DAY(d.Data) = 6)
+                 OR (MONTH(d.Data) = 5  AND DAY(d.Data) = 1)
+                 OR (MONTH(d.Data) = 5  AND DAY(d.Data) = 3)
+                 OR (MONTH(d.Data) = 8  AND DAY(d.Data) = 15)
+                 OR (MONTH(d.Data) = 11 AND DAY(d.Data) = 1)
+                 OR (MONTH(d.Data) = 11 AND DAY(d.Data) = 11)
+                 OR (MONTH(d.Data) = 12 AND DAY(d.Data) = 25)
+                 OR (MONTH(d.Data) = 12 AND DAY(d.Data) = 26)
+                 OR d.Data = etl.fnWielkanoc(YEAR(d.Data))
+                 OR d.Data = DATEADD(DAY, 1,  etl.fnWielkanoc(YEAR(d.Data)))
+                 OR d.Data = DATEADD(DAY, 49, etl.fnWielkanoc(YEAR(d.Data)))
+                 OR d.Data = DATEADD(DAY, 60, etl.fnWielkanoc(YEAR(d.Data)))
                 THEN 1 ELSE 0 END AS BIT)                                         AS CzySwieto
         FROM Dni d
     ) AS s
@@ -146,9 +133,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   2. WYMIARY: STACJA, PRODUKT, DOSTAWCA, KLIENT, PRACOWNIK  (SCD typ 1)
-   ============================================================================ */
+-- Procedura: etl.LoadDimStacja
 CREATE OR ALTER PROCEDURE etl.LoadDimStacja
 AS
 BEGIN
@@ -174,6 +159,7 @@ BEGIN
 END
 GO
 
+-- Procedura: etl.LoadDimProdukt
 CREATE OR ALTER PROCEDURE etl.LoadDimProdukt
 AS
 BEGIN
@@ -196,6 +182,7 @@ BEGIN
 END
 GO
 
+-- Procedura: etl.LoadDimDostawca
 CREATE OR ALTER PROCEDURE etl.LoadDimDostawca
 AS
 BEGIN
@@ -219,6 +206,7 @@ BEGIN
 END
 GO
 
+-- Procedura: etl.LoadDimKlient
 CREATE OR ALTER PROCEDURE etl.LoadDimKlient
 AS
 BEGIN
@@ -242,11 +230,12 @@ BEGIN
 END
 GO
 
+-- Procedura: etl.LoadDimPracownik
 CREATE OR ALTER PROCEDURE etl.LoadDimPracownik
 AS
 BEGIN
     SET NOCOUNT ON;
-    /* wymiar splaszczony: dane stacji (region, miasto, nazwa) dołączone jako atrybuty */
+
     MERGE dbo.DimPracownik AS t
     USING (
         SELECT p.KodPracownika, p.Imie, p.Nazwisko, p.Stanowisko, p.Zmiana, s.Region, s.Miasto, s.NazwaStacji,
@@ -273,9 +262,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   3. NOWE WYMIARY: CZAS DNIA, PLATNOSC, POGODA, PROMOCJA, URZADZENIE, KONKURENT
-   ============================================================================ */
+-- Procedura: etl.LoadDimCzasDnia
 CREATE OR ALTER PROCEDURE etl.LoadDimCzasDnia
 AS
 BEGIN
@@ -300,6 +287,7 @@ BEGIN
 END
 GO
 
+-- Procedura: etl.LoadDimPlatnosc
 CREATE OR ALTER PROCEDURE etl.LoadDimPlatnosc
 AS
 BEGIN
@@ -324,6 +312,7 @@ BEGIN
 END
 GO
 
+-- Procedura: etl.LoadDimPogoda
 CREATE OR ALTER PROCEDURE etl.LoadDimPogoda
 AS
 BEGIN
@@ -347,6 +336,7 @@ BEGIN
 END
 GO
 
+-- Procedura: etl.LoadDimPromocja
 CREATE OR ALTER PROCEDURE etl.LoadDimPromocja
 AS
 BEGIN
@@ -371,11 +361,12 @@ BEGIN
 END
 GO
 
+-- Procedura: etl.LoadDimUrzadzenie
 CREATE OR ALTER PROCEDURE etl.LoadDimUrzadzenie
 AS
 BEGIN
     SET NOCOUNT ON;
-    /* wymiar splaszczony: nazwa stacji i region dopisane ze slownika stacji */
+
     MERGE dbo.DimUrzadzenie AS t
     USING (
         SELECT u.KodUrzadzenia, u.NazwaUrzadzenia, u.TypUrzadzenia, u.Producent, u.Model, u.RokProdukcji,
@@ -401,6 +392,7 @@ BEGIN
 END
 GO
 
+-- Procedura: etl.LoadDimKonkurent
 CREATE OR ALTER PROCEDURE etl.LoadDimKonkurent
 AS
 BEGIN
@@ -425,7 +417,7 @@ BEGIN
 END
 GO
 
-/* ---------- wymiar techniczny: kategoria kosztu operacyjnego ---------- */
+-- Procedura: etl.LoadDimKategoriaKosztu
 CREATE OR ALTER PROCEDURE etl.LoadDimKategoriaKosztu
 AS
 BEGIN
@@ -443,9 +435,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   4. FAKT: SPRZEDAZ PALIW
-   ============================================================================ */
+-- Procedura: etl.LoadFactSprzedazPaliw
 CREATE OR ALTER PROCEDURE etl.LoadFactSprzedazPaliw
 AS
 BEGIN
@@ -484,9 +474,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   5. FAKT: SPRZEDAZ W SKLEPIE
-   ============================================================================ */
+-- Procedura: etl.LoadFactSprzedazSklepu
 CREATE OR ALTER PROCEDURE etl.LoadFactSprzedazSklepu
 AS
 BEGIN
@@ -522,9 +510,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   6. FAKT: USLUGI
-   ============================================================================ */
+-- Procedura: etl.LoadFactUslugi
 CREATE OR ALTER PROCEDURE etl.LoadFactUslugi
 AS
 BEGIN
@@ -562,9 +548,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   7. FAKT: DOSTAWY
-   ============================================================================ */
+-- Procedura: etl.LoadFactDostawy
 CREATE OR ALTER PROCEDURE etl.LoadFactDostawy
 AS
 BEGIN
@@ -593,9 +577,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   8. FAKT: STANY ZBIORNIKOW (migawka dzienna)
-   ============================================================================ */
+-- Procedura: etl.LoadFactStanyZbiornikow
 CREATE OR ALTER PROCEDURE etl.LoadFactStanyZbiornikow
 AS
 BEGIN
@@ -619,9 +601,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   9. FAKT: CENY DNIA
-   ============================================================================ */
+-- Procedura: etl.LoadFactCenyDnia
 CREATE OR ALTER PROCEDURE etl.LoadFactCenyDnia
 AS
 BEGIN
@@ -648,9 +628,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   10. FAKT: BUDZET / PLAN (miesiac x stacja x produkt)
-   ============================================================================ */
+-- Procedura: etl.LoadFactBudzetPlan
 CREATE OR ALTER PROCEDURE etl.LoadFactBudzetPlan
 AS
 BEGIN
@@ -675,9 +653,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   11. FAKT: PROGRAM LOJALNOSCIOWY
-   ============================================================================ */
+-- Procedura: etl.LoadFactProgramLojalnosciowy
 CREATE OR ALTER PROCEDURE etl.LoadFactProgramLojalnosciowy
 AS
 BEGIN
@@ -702,9 +678,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   12. FAKT: AWARIE SERWISOWE
-   ============================================================================ */
+-- Procedura: etl.LoadFactAwarieSerwis
 CREATE OR ALTER PROCEDURE etl.LoadFactAwarieSerwis
 AS
 BEGIN
@@ -729,9 +703,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   13. FAKT: KOSZTY OPERACYJNE (miesiac x stacja x kategoria kosztu)
-   ============================================================================ */
+-- Procedura: etl.LoadFactKosztyOperacyjne
 CREATE OR ALTER PROCEDURE etl.LoadFactKosztyOperacyjne
 AS
 BEGIN
@@ -741,7 +713,7 @@ BEGIN
     SELECT
         d.DataID, ds.StacjaID, dkk.KategoriaKosztuID, ko.KategoriaKosztu,
         ko.KwotaNetto,
-        CAST(ROUND(ko.KwotaNetto * 1.23, 2) AS DECIMAL(12,2)),   -- brutto liczone spojnie z faktami sprzedazy (VAT 23%)
+        CAST(ROUND(ko.KwotaNetto * 1.23, 2) AS DECIMAL(12,2)),
         ko.KwotaPlanNetto,
         ko.LiczbaFaktur,
         ko.LiczbaJednostek
@@ -756,9 +728,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   14. FAKT: STRATY INWENTARYZACYJNE (miesiac x stacja x produkt)
-   ============================================================================ */
+-- Procedura: etl.LoadFactStratyInwentaryzacja
 CREATE OR ALTER PROCEDURE etl.LoadFactStratyInwentaryzacja
 AS
 BEGIN
@@ -782,9 +752,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   15. FAKT: OPINIE I REKLAMACJE
-   ============================================================================ */
+-- Procedura: etl.LoadFactOpinieReklamacje
 CREATE OR ALTER PROCEDURE etl.LoadFactOpinieReklamacje
 AS
 BEGIN
@@ -812,11 +780,7 @@ BEGIN
 END
 GO
 
-/* ============================================================================
-   16. ORKIESTRATOR ETL
-   Kolejnosc wymuszona przez klucze obce: najpierw 12 wymiarow, potem 12 faktow.
-   Kazdy krok jest logowany w etl.EtlLog; blad kroku przerywa proces (THROW).
-   ============================================================================ */
+-- Procedura: etl.UruchomEtl
 CREATE OR ALTER PROCEDURE etl.UruchomEtl
     @TylkoWymiary BIT = 0
 AS
@@ -862,7 +826,7 @@ BEGIN
             SET @Start = SYSDATETIME();
             BEGIN TRY
                 SET @Krok = @Proc;
-                /* dynamiczne wywolanie procedury z tabeli krokow */
+
                 SET @Sql = N'EXEC @w = ' + @Proc;
                 EXEC sp_executesql @Sql, N'@w INT OUTPUT', @w = @Wiersze OUTPUT;
                 INSERT INTO etl.EtlLog (Krok, StartTime, EndTime, Wiersze, Status, Komunikat)
@@ -879,22 +843,4 @@ BEGIN
         SET @i += 1;
     END
 END
-GO
-
-/* ============================================================================
-   17. KONTROLA PO LADOWANIU (sieroty kluczy obcych, idempotentnosc)
-   ============================================================================ */
-/* liczba wierszy we wszystkich tabelach hurtowni */
-SELECT t.name AS Tabela, SUM(p.row_count) AS Wiersze
-FROM sys.dm_db_partition_stats p
-JOIN sys.tables t ON t.object_id = p.object_id
-JOIN sys.schemas s ON s.schema_id = t.schema_id
-WHERE s.name = 'dbo' AND p.index_id IN (0,1)
-GROUP BY t.name
-ORDER BY t.name;
-
-/* kontrola: 0 osieroconych kluczy obcych (wszystkie FK sa zadeklarowane w 01,
-   wiec ewentualny blad pojawilby sie juz przy ladowaniu) */
-SELECT COUNT(*) AS LacznaLiczbaKluczyObcych
-FROM sys.foreign_keys;
 GO

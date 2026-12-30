@@ -1,29 +1,14 @@
-# ============================================================================
-# PROJEKT OLAP - SIEC STACJI PALIW "PetroNet"
-# Plik: 04_skrypt_kostki_SSAS.txt   (skrypt PowerShell wykorzystujacy AMO)
-# Utworzenie i wdrozenie bazy uslug analitycznych SSAS:
-#   baza: KostkaPaliwa (tryb Multidimensional, zapytania MDX)
-#   instancja: localhost\SQL2025SETAB (parametr -Instancja, domyslnie jak w 01/02/03)
-# Zawartosc: zrodlo danych, widok DSV (25 tabel), 13 wymiarow (12 analitycznych
-#            + wymiar techniczny kategorii kosztu), 12 grup miar, 52 miar
-#            kalkulowanych MDX, 4 KPI, 3 zbiory nazwane, 4 role z uprawnieniami
-# Uruchomienie (kopia z rozszerzeniem .ps1):
-#   powershell -ExecutionPolicy Bypass -File 04_skrypt_kostki_SSAS.ps1
-#   powershell -ExecutionPolicy Bypass -File 04_skrypt_kostki_SSAS.ps1 -Instancja "NAZWA_HOSTA\SQL2025SETAB"
-# ============================================================================
+# Skrypt 04 - baza SSAS KostkaPaliwa (Multidimensional, MDX)
 
 param(
     [string]$Instancja = 'localhost\SQL2025SETAB',
-    # Konta Windows dodawane do rol SSAS. W SSAS Multidimensional czlonkiem roli
-    # moze byc wylacznie istniejace konto systemu Windows/domeny - dlatego konta
-    # sa parametrami (puste = role bez czlonkow, dodaje sie je w SSMS -> Roles).
     [string]$KontoAdministratora = '',
     [string]$KontoDemonstracyjne = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
-# --- biblioteki AMO (skladnik SSMS 22) ---
+# biblioteki AMO (skladnik SSMS 22)
 $amoDir = 'C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\'
 try { Add-Type -Path ($amoDir + 'Microsoft.AnalysisServices.Core.dll') -ErrorAction SilentlyContinue } catch { }
 Add-Type -Path ($amoDir + 'Microsoft.AnalysisServices.dll')
@@ -43,20 +28,15 @@ $db.EstimatedSize = 300
 $db.Update()
 Write-Host 'Utworzono baze KostkaPaliwa'
 
-# ============================================================================
-# 1. ZRODLO DANYCH (hurtownia HurtowniaPaliwa na tym samym wystapieniu SQL)
-# ============================================================================
+# Zrodlo danych
 $ds = $db.DataSources.AddNew('HurtowniaPaliwa', 'HurtowniaPaliwa')
 $ds.ConnectionString = 'Provider=MSOLEDBSQL;Data Source=' + $instancja + ';Initial Catalog=HurtowniaPaliwa;Integrated Security=SSPI;'
-# impersonacja konta uslugi SSAS (NT Service\MSOLAP$SQL2025SETAB) - konto ma nadany dostep db_datareader
 $ds.ImpersonationInfo = New-Object Microsoft.AnalysisServices.ImpersonationInfo(
     [Microsoft.AnalysisServices.ImpersonationMode]::ImpersonateServiceAccount)
 $ds.Update()
 Write-Host 'Dodano zrodlo danych HurtowniaPaliwa (impersonacja: konto uslugi SSAS)'
 
-# ============================================================================
-# 2. WIDOK ZRODLA DANYCH (DSV) - schemat tabel hurtowni
-# ============================================================================
+# Widok zrodla danych (DSV)
 Add-Type -AssemblyName System.Data
 $tabele = @(
     'DimData','DimStacja','DimProdukt','DimDostawca','DimKlient','DimPracownik',
@@ -71,7 +51,6 @@ foreach ($t in $tabele) {
     $da = New-Object System.Data.SqlClient.SqlDataAdapter("SELECT TOP 0 * FROM dbo.$t", $conn)
     [void]$da.Fill($dsData, $t)
 }
-# klucze glowne tabel (bez nich SSAS nie potrafi zlaczyc faktow z wymiarami)
 $klucze = @{
     DimData='DataID'; DimStacja='StacjaID'; DimProdukt='ProduktID'; DimDostawca='DostawcaID';
     DimKlient='KlientID'; DimPracownik='PracownikID'; DimCzasDnia='CzasDniaID'; DimPlatnosc='PlatnoscID';
@@ -87,9 +66,8 @@ foreach ($t in $klucze.Keys) {
     $tab.PrimaryKey = @($tab.Columns[$klucze[$t]])
 }
 
-# relacje kluczy obcych fakt -> wymiar (schemat DSV widziany przez SSAS)
 $relacjeDsv = @(
-    # --- 6 faktow rozszerzonych ---
+# 6 faktow rozszerzonych
     @('FactSprzedazPaliw','DataID','DimData','DataID'),
     @('FactSprzedazPaliw','CzasDniaID','DimCzasDnia','CzasDniaID'),
     @('FactSprzedazPaliw','StacjaID','DimStacja','StacjaID'),
@@ -129,7 +107,7 @@ $relacjeDsv = @(
     @('FactCenyDnia','StacjaID','DimStacja','StacjaID'),
     @('FactCenyDnia','ProduktID','DimProdukt','ProduktID'),
     @('FactCenyDnia','KonkurentID','DimKonkurent','KonkurentID'),
-    # --- 6 nowych faktow ---
+# 6 nowych faktow
     @('FactBudzetPlan','DataID','DimData','DataID'),
     @('FactBudzetPlan','StacjaID','DimStacja','StacjaID'),
     @('FactBudzetPlan','ProduktID','DimProdukt','ProduktID'),
@@ -168,13 +146,11 @@ foreach ($r in $relacjeDsv) {
 
 $dsv = $db.DataSourceViews.AddNew('DSV_HurtowniaPaliwa', 'DSV_HurtowniaPaliwa')
 $dsv.DataSourceID = $ds.ID
-$dsv.Schema = $dsData   # wlasciwosc Schema to obiekt DataSet (schemat tabel hurtowni z kluczami i relacjami)
+$dsv.Schema = $dsData
 $dsv.Update()
 Write-Host ('Dodano widok DSV: ' + $dsData.Tables.Count + ' tabel, ' + $dsData.Relations.Count + ' relacji kluczy obcych')
 
-# ============================================================================
-# 3. WYMIARY
-# ============================================================================
+# Wymiary
 function Nowy-DataItem([string]$tabela, [string]$kolumna) {
     $di = New-Object Microsoft.AnalysisServices.DataItem
     $di.Source = New-Object Microsoft.AnalysisServices.ColumnBinding($tabela, $kolumna)
@@ -199,7 +175,6 @@ function Dodaj-Wymiar {
     $w.AttributeAllMemberName = $AllMember
     $mapa = @{}
 
-    # atrybut kluczowy
     $klucz = New-Object Microsoft.AnalysisServices.DimensionAttribute
     $klucz.Name = $KluczAtrybut
     $klucz.ID = $KluczAtrybut
@@ -210,7 +185,6 @@ function Dodaj-Wymiar {
     [void]$w.Attributes.Add($klucz)
     $mapa[$KluczAtrybut] = $klucz
 
-    # atrybuty zwykle: 'Nazwa=Kolumna' lub 'Nazwa=Kolumna:KolumnaNazwy'
     foreach ($def in $Atrybuty) {
         $p = $def.Split('=')
         $nazwaA = $p[0]
@@ -226,7 +200,6 @@ function Dodaj-Wymiar {
         $mapa[$nazwaA] = $at
     }
 
-    # relacje atrybutow: 'Dziecko>Rodzic' (atrybut dziecka okresla jednoznacznie rodzica)
     foreach ($rel in $Relacje) {
         $p = $rel.Split('>')
         if (-not $mapa.ContainsKey($p[0]) -or -not $mapa.ContainsKey($p[1])) {
@@ -237,7 +210,6 @@ function Dodaj-Wymiar {
         [void]$mapa[$p[0]].AttributeRelationships.Add($ar)
     }
 
-    # hierarchie: 'Nazwa:Poziom1,Poziom2,...' (poziomy = nazwy atrybutow)
     foreach ($h in $Hierarchie) {
         $p = $h.Split(':')
         $hier = New-Object Microsoft.AnalysisServices.Hierarchy
@@ -260,9 +232,7 @@ function Dodaj-Wymiar {
 
 Write-Host 'Tworzenie wymiarow:'
 
-# --- 1. CZAS (kalendarz) ---
-# Uwaga: Kwartal/Miesiac/TydzienRoku same w sobie nie sa unikalne w skali lat,
-# dlatego w hierarchiach uzywane sa klucze zlozone RokPolrocze / RokKwartal / RokMiesiac / RokTydzien.
+# 1. CZAS (kalendarz)
 Dodaj-Wymiar -Nazwa 'Data' -Tabela 'DimData' -KluczAtrybut 'Data' -KluczKolumna 'DataID' -KluczNazwaKolumna 'Data' -AllMember 'Wszystkie dni' `
     -Atrybuty @('Rok=Rok','Kwartal=Kwartal','RokKwartal=RokKwartal:NazwaKwartalu','Polrocze=Polrocze',
                 'RokPolrocze=RokPolrocze:NazwaPolrocza','Miesiac=Miesiac:NazwaMiesiaca','RokMiesiac=RokMiesiac:NazwaRokMiesiac',
@@ -272,7 +242,7 @@ Dodaj-Wymiar -Nazwa 'Data' -Tabela 'DimData' -KluczAtrybut 'Data' -KluczKolumna 
                'Polrocze>RokPolrocze','RokTydzien>Rok') `
     -Hierarchie @('Kalendarz:Rok,RokKwartal,RokMiesiac,Data','Polrocza:RokPolrocze,RokKwartal,RokMiesiac','Tygodnie:Rok,RokTydzien')
 
-# --- 2. STACJA PALIW ---
+# 2. STACJA PALIW
 Dodaj-Wymiar -Nazwa 'Stacja' -Tabela 'DimStacja' -KluczAtrybut 'Stacja' -KluczKolumna 'StacjaID' -KluczNazwaKolumna 'NazwaStacji' -AllMember 'Wszystkie stacje' `
     -Atrybuty @('KodStacji=KodStacji','Region=Region','Wojewodztwo=Wojewodztwo','Miasto=Miasto','KodPocztowy=KodPocztowy',
                 'Ulica=Ulica','TypStacji=TypStacji','KlasaStacji=KlasaStacji','CzyMaMyjnie=CzyMaMyjnie','CzyMaSklep=CzyMaSklep',
@@ -280,21 +250,21 @@ Dodaj-Wymiar -Nazwa 'Stacja' -Tabela 'DimStacja' -KluczAtrybut 'Stacja' -KluczKo
     -Relacje @('Miasto>Wojewodztwo','Wojewodztwo>Region','Stacja>Miasto','Stacja>TypStacji','Stacja>KlasaStacji') `
     -Hierarchie @('Geograficzna:Region,Wojewodztwo,Miasto,Stacja','Typ stacji:TypStacji,Stacja','Klasa stacji:KlasaStacji,Stacja')
 
-# --- 3. PRODUKT ---
+# 3. PRODUKT
 Dodaj-Wymiar -Nazwa 'Produkt' -Tabela 'DimProdukt' -KluczAtrybut 'Produkt' -KluczKolumna 'ProduktID' -KluczNazwaKolumna 'NazwaProduktu' -AllMember 'Wszystkie produkty' `
     -Atrybuty @('KodProduktu=KodProduktu','Kategoria=Kategoria','Podkategoria=Podkategoria','TypPaliwa=TypPaliwa',
                 'JednostkaMiary=JednostkaMiary','CzyPaliwo=CzyPaliwo','Marka=Marka','StawkaVAT=StawkaVAT','KrajPochodzenia=KrajPochodzenia') `
     -Relacje @('Podkategoria>Kategoria','Produkt>Podkategoria','Produkt>TypPaliwa','Produkt>Marka') `
     -Hierarchie @('Kategorie:Kategoria,Podkategoria,Produkt','Typ paliwa:TypPaliwa,Produkt','Marki:Marka,Produkt')
 
-# --- 4. DOSTAWCA ---
+# 4. DOSTAWCA
 Dodaj-Wymiar -Nazwa 'Dostawca' -Tabela 'DimDostawca' -KluczAtrybut 'Dostawca' -KluczKolumna 'DostawcaID' -KluczNazwaKolumna 'NazwaDostawcy' -AllMember 'Wszyscy dostawcy' `
     -Atrybuty @('KodDostawcy=KodDostawcy','NIP=NIP','Kraj=Kraj','Wojewodztwo=Wojewodztwo','Miasto=Miasto',
                 'TypDostawcy=TypDostawcy','Koncern=Koncern','TerminPlatnosci=TerminPlatnosci','DataUmowy=DataUmowy','CzyAktywny=CzyAktywny') `
     -Relacje @('Miasto>Wojewodztwo','Wojewodztwo>Kraj','Dostawca>Miasto','Dostawca>TypDostawcy','Dostawca>Koncern') `
     -Hierarchie @('Lokalizacja:Kraj,Wojewodztwo,Miasto,Dostawca','Typ dostawcy:TypDostawcy,Dostawca','Koncerny:Koncern,Dostawca')
 
-# --- 5. KLIENT ---
+# 5. KLIENT
 Dodaj-Wymiar -Nazwa 'Klient' -Tabela 'DimKlient' -KluczAtrybut 'Klient' -KluczKolumna 'KlientID' -KluczNazwaKolumna 'NazwaKlienta' -AllMember 'Wszyscy klienci' `
     -Atrybuty @('KodKlienta=KodKlienta','TypKlienta=TypKlienta','Segment=Segment','PoziomLojalnosci=PoziomLojalnosci',
                 'KartaFlotowa=KartaFlotowa','Wojewodztwo=Wojewodztwo','Miasto=Miasto','GrupaWiekowa=GrupaWiekowa',
@@ -302,7 +272,7 @@ Dodaj-Wymiar -Nazwa 'Klient' -Tabela 'DimKlient' -KluczAtrybut 'Klient' -KluczKo
     -Relacje @('Klient>Segment','Klient>TypKlienta','Klient>PoziomLojalnosci','Klient>Miasto','Miasto>Wojewodztwo','Klient>GrupaWiekowa','Klient>Plec') `
     -Hierarchie @('Segmentacja:Segment,PoziomLojalnosci,Klient','Lokalizacja:Wojewodztwo,Miasto,Klient')
 
-# --- 6. PRACOWNIK ---
+# 6. PRACOWNIK
 Dodaj-Wymiar -Nazwa 'Pracownik' -Tabela 'DimPracownik' -KluczAtrybut 'Pracownik' -KluczKolumna 'PracownikID' -KluczNazwaKolumna 'NazwaPracownika' -AllMember 'Wszyscy pracownicy' `
     -Atrybuty @('KodPracownika=KodPracownika','Imie=Imie','Nazwisko=Nazwisko','Stanowisko=Stanowisko','Zmiana=Zmiana',
                 'Region=Region','Miasto=Miasto','NazwaStacji=NazwaStacji','DataZatrudnienia=DataZatrudnienia',
@@ -310,7 +280,7 @@ Dodaj-Wymiar -Nazwa 'Pracownik' -Tabela 'DimPracownik' -KluczAtrybut 'Pracownik'
     -Relacje @('Pracownik>Stanowisko','Pracownik>Miasto','Miasto>Region','Pracownik>NazwaStacji','Pracownik>Zmiana','Pracownik>TypUmowy') `
     -Hierarchie @('Lokalizacja:Region,Miasto,Pracownik','Stanowiska:Stanowisko,Pracownik')
 
-# --- 7. CZAS DNIA (godzina doby) ---
+# 7. CZAS DNIA (godzina doby)
 Dodaj-Wymiar -Nazwa 'CzasDnia' -Tabela 'DimCzasDnia' -KluczAtrybut 'Godzina' -KluczKolumna 'CzasDniaID' -KluczNazwaKolumna 'EtykietaGodziny' -AllMember 'Wszystkie godziny' `
     -Atrybuty @('EtykietaGodziny=EtykietaGodziny','NrZmiany=NrZmiany','NazwaZmiany=NazwaZmiany','PoraDnia=PoraDnia',
                 'TypOknaRuchu=TypOknaRuchu','CzySzczyt=CzySzczyt','CzyNoc=CzyNoc','CzyOknoSniadaniowe=CzyOknoSniadaniowe',
@@ -318,7 +288,7 @@ Dodaj-Wymiar -Nazwa 'CzasDnia' -Tabela 'DimCzasDnia' -KluczAtrybut 'Godzina' -Kl
     -Relacje @('Godzina>PoraDnia','PoraDnia>NrZmiany','NrZmiany>NazwaZmiany','Godzina>TypOknaRuchu','Godzina>StrefaTaryfowa') `
     -Hierarchie @('Zmiana:NrZmiany,PoraDnia,Godzina','Okna ruchu:TypOknaRuchu,Godzina','Taryfy:StrefaTaryfowa,Godzina')
 
-# --- 8. METODA PLATNOSCI ---
+# 8. METODA PLATNOSCI
 Dodaj-Wymiar -Nazwa 'Platnosc' -Tabela 'DimPlatnosc' -KluczAtrybut 'Platnosc' -KluczKolumna 'PlatnoscID' -KluczNazwaKolumna 'NazwaMetody' -AllMember 'Wszystkie metody platnosci' `
     -Atrybuty @('KodPlatnosci=KodPlatnosci','NazwaMetody=NazwaMetody','GrupaPlatnosci=GrupaPlatnosci',
                 'KategoriaKanalu=KategoriaKanalu','Operator=Operator','CzyBezgotowkowa=CzyBezgotowkowa','CzyFlotowa=CzyFlotowa',
@@ -326,7 +296,7 @@ Dodaj-Wymiar -Nazwa 'Platnosc' -Tabela 'DimPlatnosc' -KluczAtrybut 'Platnosc' -K
     -Relacje @('Platnosc>GrupaPlatnosci','GrupaPlatnosci>CzyBezgotowkowa','Platnosc>KategoriaKanalu','Platnosc>TypDokumentu','Platnosc>Operator') `
     -Hierarchie @('Metody platnosci:CzyBezgotowkowa,GrupaPlatnosci,Platnosc','Kanaly:KategoriaKanalu,Platnosc')
 
-# --- 9. POGODA ---
+# 9. POGODA
 Dodaj-Wymiar -Nazwa 'Pogoda' -Tabela 'DimPogoda' -KluczAtrybut 'Pogoda' -KluczKolumna 'PogodaID' -KluczNazwaKolumna 'NazwaProfilu' -AllMember 'Wszystkie profile pogody' `
     -Atrybuty @('KodPogody=KodPogody','NazwaProfilu=NazwaProfilu','TypPogody=TypPogody','KategoriaTemp=KategoriaTemp',
                 'PoziomOpadow=PoziomOpadow','SilaWiatru=SilaWiatru','CzyOpad=CzyOpad','CzyMroz=CzyMroz','CzyUpal=CzyUpal',
@@ -334,7 +304,7 @@ Dodaj-Wymiar -Nazwa 'Pogoda' -Tabela 'DimPogoda' -KluczAtrybut 'Pogoda' -KluczKo
     -Relacje @('Pogoda>TypPogody','Pogoda>KategoriaTemp','Pogoda>PoziomOpadow','Pogoda>WplywNaMyjnie') `
     -Hierarchie @('Typ pogody:TypPogody,Pogoda','Temperatura:KategoriaTemp,Pogoda','Wplyw na myjnie:WplywNaMyjnie,Pogoda')
 
-# --- 10. PROMOCJA ---
+# 10. PROMOCJA
 Dodaj-Wymiar -Nazwa 'Promocja' -Tabela 'DimPromocja' -KluczAtrybut 'Promocja' -KluczKolumna 'PromocjaID' -KluczNazwaKolumna 'NazwaPromocji' -AllMember 'Wszystkie promocje' `
     -Atrybuty @('KodPromocji=KodPromocji','NazwaPromocji=NazwaPromocji','TypPromocji=TypPromocji','KategoriaObjeta=KategoriaObjeta',
                 'KanalPromocji=KanalPromocji','SegmentDocelowy=SegmentDocelowy','PoziomRabatuProc=PoziomRabatuProc',
@@ -342,7 +312,7 @@ Dodaj-Wymiar -Nazwa 'Promocja' -Tabela 'DimPromocja' -KluczAtrybut 'Promocja' -K
     -Relacje @('Promocja>TypPromocji','Promocja>KategoriaObjeta','Promocja>KanalPromocji','Promocja>SegmentDocelowy','Promocja>CzyAktywna') `
     -Hierarchie @('Typy promocji:TypPromocji,Promocja','Kanaly:KanalPromocji,Promocja')
 
-# --- 11. URZADZENIE ---
+# 11. URZADZENIE
 Dodaj-Wymiar -Nazwa 'Urzadzenie' -Tabela 'DimUrzadzenie' -KluczAtrybut 'Urzadzenie' -KluczKolumna 'UrzadzenieID' -KluczNazwaKolumna 'NazwaUrzadzenia' -AllMember 'Wszystkie urzadzenia' `
     -Atrybuty @('KodUrzadzenia=KodUrzadzenia','NazwaUrzadzenia=NazwaUrzadzenia','TypUrzadzenia=TypUrzadzenia',
                 'Producent=Producent','Model=Model','RokProdukcji=RokProdukcji','NazwaStacji=NazwaStacji','Region=Region',
@@ -350,7 +320,7 @@ Dodaj-Wymiar -Nazwa 'Urzadzenie' -Tabela 'DimUrzadzenie' -KluczAtrybut 'Urzadzen
     -Relacje @('Urzadzenie>Producent','Producent>TypUrzadzenia','Urzadzenie>NazwaStacji','NazwaStacji>Region','Urzadzenie>StatusUrzadzenia') `
     -Hierarchie @('Typy urzadzen:TypUrzadzenia,Producent,Urzadzenie','Lokalizacja:Region,NazwaStacji,Urzadzenie','Status:StatusUrzadzenia,Urzadzenie')
 
-# --- 12. KONKURENT ---
+# 12. KONKURENT
 Dodaj-Wymiar -Nazwa 'Konkurent' -Tabela 'DimKonkurent' -KluczAtrybut 'Konkurent' -KluczKolumna 'KonkurentID' -KluczNazwaKolumna 'NazwaKonkurenta' -AllMember 'Wszyscy konkurenci' `
     -Atrybuty @('KodKonkurenta=KodKonkurenta','NazwaKonkurenta=NazwaKonkurenta','Siec=Siec','SegmentCenowy=SegmentCenowy',
                 'Wojewodztwo=Wojewodztwo','Miasto=Miasto','OdlegloscKm=OdlegloscKm','CzyMaMyjnie=CzyMaMyjnie',
@@ -358,15 +328,13 @@ Dodaj-Wymiar -Nazwa 'Konkurent' -Tabela 'DimKonkurent' -KluczAtrybut 'Konkurent'
     -Relacje @('Konkurent>Siec','Konkurent>SegmentCenowy','Konkurent>Miasto','Miasto>Wojewodztwo') `
     -Hierarchie @('Sieci:Siec,Konkurent','Segmenty:SegmentCenowy,Konkurent','Lokalizacja:Wojewodztwo,Miasto,Konkurent')
 
-# --- 13. KATEGORIA KOSZTU OPERACYJNEGO (wymiar techniczny) ---
+# 13. KATEGORIA KOSZTU OPERACYJNEGO (wymiar techniczny)
 Dodaj-Wymiar -Nazwa 'KategoriaKosztu' -Tabela 'DimKategoriaKosztu' -KluczAtrybut 'KategoriaKosztu' -KluczKolumna 'KategoriaKosztuID' -KluczNazwaKolumna 'KategoriaKosztu' -AllMember 'Wszystkie kategorie kosztow' `
     -Atrybuty @('GrupaKosztu=GrupaKosztu','UdzialProc=UdzialProc','CzyKosztStaly=CzyKosztStaly','Opis=Opis') `
     -Relacje @('KategoriaKosztu>GrupaKosztu') `
     -Hierarchie @('Grupy kosztow:GrupaKosztu,KategoriaKosztu')
 
-# ============================================================================
-# 4. KOSTKA - wymiary kostki + grupy miar
-# ============================================================================
+# Kostka i grupy miar
 $cube = $db.Cubes.AddNew('KostkaPaliwa', 'KostkaPaliwa')
 $cube.Source = New-Object Microsoft.AnalysisServices.DataSourceViewBinding($dsv.ID)
 $cube.Language = 1033
@@ -382,11 +350,10 @@ function Dodaj-GrupeMiar {
         [string]$Nazwa,
         [string]$Tabela,
         [string]$Folder,
-        [object[]]$Wymiary,   # @{ Dim='Stacja'; Atrybut='Stacja' }
-        [object[]]$Miary      # @{ N='...'; K='kolumna'; A='Sum'; F='#,##0.00'; T='Currency'; V=1 }
+        [object[]]$Wymiary,
+        [object[]]$Miary
     )
 
-    # grupa miar tworzona przez kolekcje (Add(name, id)) - poprawne przypisanie do kostki
     $mg = $cube.MeasureGroups.Add($Nazwa, $Nazwa)
 
     foreach ($w in $Wymiary) {
@@ -449,7 +416,7 @@ $wUrzadzenie = @{ Dim='Urzadzenie'; Atrybut='Urzadzenie' }
 $wKonkurent = @{ Dim='Konkurent'; Atrybut='Konkurent' }
 $wKatKosztu = @{ Dim='KategoriaKosztu'; Atrybut='KategoriaKosztu' }
 
-# --- 1. sprzedaz paliw ---
+# 1. sprzedaz paliw
 Dodaj-GrupeMiar -Nazwa 'Sprzedaz Paliw' -Tabela 'FactSprzedazPaliw' -Folder '01 Paliwa' `
     -Wymiary @($wData, $wCzasDnia, $wStacja, $wProdukt, $wKlient, $wPracownik, $wPlatnosc, $wPromocja, $wUrzadzenie) `
     -Miary @(
@@ -461,7 +428,7 @@ Dodaj-GrupeMiar -Nazwa 'Sprzedaz Paliw' -Tabela 'FactSprzedazPaliw' -Folder '01 
         @{ N='Paliwa Rabat'; K='RabatKwotowy'; A='Sum'; F='#,##0.00'; T='Currency' }
     )
 
-# --- 2. sprzedaz w sklepie ---
+# 2. sprzedaz w sklepie
 Dodaj-GrupeMiar -Nazwa 'Sprzedaz Sklep' -Tabela 'FactSprzedazSklepu' -Folder '02 Sklep' `
     -Wymiary @($wData, $wCzasDnia, $wStacja, $wProdukt, $wKlient, $wPracownik, $wPlatnosc, $wPromocja) `
     -Miary @(
@@ -473,7 +440,7 @@ Dodaj-GrupeMiar -Nazwa 'Sprzedaz Sklep' -Tabela 'FactSprzedazSklepu' -Folder '02
         @{ N='Sklep Rabat'; K='RabatKwotowy'; A='Sum'; F='#,##0.00'; T='Currency' }
     )
 
-# --- 3. uslugi ---
+# 3. uslugi
 Dodaj-GrupeMiar -Nazwa 'Uslugi' -Tabela 'FactUslugi' -Folder '03 Uslugi' `
     -Wymiary @($wData, $wCzasDnia, $wStacja, $wProdukt, $wKlient, $wPracownik, $wPlatnosc, $wPogoda, $wPromocja, $wUrzadzenie) `
     -Miary @(
@@ -486,7 +453,7 @@ Dodaj-GrupeMiar -Nazwa 'Uslugi' -Tabela 'FactUslugi' -Folder '03 Uslugi' `
         @{ N='Uslugi Rabat'; K='RabatKwotowy'; A='Sum'; F='#,##0.00'; T='Currency' }
     )
 
-# --- 4. dostawy ---
+# 4. dostawy
 Dodaj-GrupeMiar -Nazwa 'Dostawy' -Tabela 'FactDostawy' -Folder '04 Dostawy' `
     -Wymiary @($wData, $wStacja, $wProdukt, $wDostawca) `
     -Miary @(
@@ -498,10 +465,7 @@ Dodaj-GrupeMiar -Nazwa 'Dostawy' -Tabela 'FactDostawy' -Folder '04 Dostawy' `
         @{ N='Dostawy Liczba Cystern'; K='LiczbaCystern'; A='Sum'; F='#,##0'; T='Integer' }
     )
 
-# --- 5. stany zbiornikow ---
-# Uwaga: wersja Standard nie obsluguje miar semi-additive (LastNonEmpty, AverageOfChildren).
-# Miary migawkowe modelujemy jako Sum/Max + miary kalkulowane MDX (srednie, wskazniki,
-# stany na koniec okresu liczone jako ostatni dzien okresu).
+# 5. stany zbiornikow
 Dodaj-GrupeMiar -Nazwa 'Stany Zbiornikow' -Tabela 'FactStanyZbiornikow' -Folder '05 Zbiorniki' `
     -Wymiary @($wData, $wStacja, $wProdukt, $wPogoda) `
     -Miary @(
@@ -515,9 +479,7 @@ Dodaj-GrupeMiar -Nazwa 'Stany Zbiornikow' -Tabela 'FactStanyZbiornikow' -Folder 
         @{ N='Stany Liczba Dostaw Dnia'; K='LiczbaDostawDnia'; A='Sum'; F='#,##0'; T='Integer' }
     )
 
-# --- 6. ceny dnia ---
-# Sumy cen jednostkowych sa ukryte (V=0) - nie sa addytywne; sluza wylacznie jako
-# licznik w miarach kalkulowanych (cena = suma / liczba pomiarow).
+# 6. ceny dnia
 Dodaj-GrupeMiar -Nazwa 'Ceny Dnia' -Tabela 'FactCenyDnia' -Folder '06 Ceny i Konkurencja' `
     -Wymiary @($wData, $wStacja, $wProdukt, $wKonkurent) `
     -Miary @(
@@ -529,7 +491,7 @@ Dodaj-GrupeMiar -Nazwa 'Ceny Dnia' -Tabela 'FactCenyDnia' -Folder '06 Ceny i Kon
         @{ N='Ceny Liczba Zmian'; K='LiczbaZmianCeny'; A='Sum'; F='#,##0'; T='Integer' }
     )
 
-# --- 7. budzet / plan ---
+# 7. budzet / plan
 Dodaj-GrupeMiar -Nazwa 'Budzet Plan' -Tabela 'FactBudzetPlan' -Folder '07 Budzet i Koszty' `
     -Wymiary @($wData, $wStacja, $wProdukt) `
     -Miary @(
@@ -541,7 +503,7 @@ Dodaj-GrupeMiar -Nazwa 'Budzet Plan' -Tabela 'FactBudzetPlan' -Folder '07 Budzet
         @{ N='Budzet Plan Liczba Dni'; K='LiczbaDniMiesiaca'; A='Max'; F='#,##0'; T='Integer'; V=0 }
     )
 
-# --- 8. program lojalnosciowy ---
+# 8. program lojalnosciowy
 Dodaj-GrupeMiar -Nazwa 'Program Lojalnosciowy' -Tabela 'FactProgramLojalnosciowy' -Folder '08 Lojalnosc' `
     -Wymiary @($wData, $wCzasDnia, $wStacja, $wKlient, $wPlatnosc, $wPromocja) `
     -Miary @(
@@ -553,7 +515,7 @@ Dodaj-GrupeMiar -Nazwa 'Program Lojalnosciowy' -Tabela 'FactProgramLojalnosciowy
         @{ N='Lojalnosc Koszt Nagrody Netto'; K='KosztNagrodyNetto'; A='Sum'; F='#,##0.00'; T='Currency' }
     )
 
-# --- 9. awarie serwisowe ---
+# 9. awarie serwisowe
 Dodaj-GrupeMiar -Nazwa 'Awarie Serwis' -Tabela 'FactAwarieSerwis' -Folder '09 Awarie i Straty' `
     -Wymiary @($wData, $wCzasDnia, $wStacja, $wPracownik, $wPogoda, $wUrzadzenie) `
     -Miary @(
@@ -565,7 +527,7 @@ Dodaj-GrupeMiar -Nazwa 'Awarie Serwis' -Tabela 'FactAwarieSerwis' -Folder '09 Aw
         @{ N='Awarie Szacowana Strata Netto'; K='SzacowanaStrataNetto'; A='Sum'; F='#,##0.00'; T='Currency' }
     )
 
-# --- 10. koszty operacyjne ---
+# 10. koszty operacyjne
 Dodaj-GrupeMiar -Nazwa 'Koszty Operacyjne' -Tabela 'FactKosztyOperacyjne' -Folder '07 Budzet i Koszty' `
     -Wymiary @($wData, $wStacja, $wKatKosztu) `
     -Miary @(
@@ -577,7 +539,7 @@ Dodaj-GrupeMiar -Nazwa 'Koszty Operacyjne' -Tabela 'FactKosztyOperacyjne' -Folde
         @{ N='Koszty Liczba Jednostek'; K='LiczbaJednostek'; A='Sum'; F='#,##0.00'; T='Double' }
     )
 
-# --- 11. straty inwentaryzacyjne ---
+# 11. straty inwentaryzacyjne
 Dodaj-GrupeMiar -Nazwa 'Straty Inwentaryzacja' -Tabela 'FactStratyInwentaryzacja' -Folder '09 Awarie i Straty' `
     -Wymiary @($wData, $wStacja, $wProdukt, $wPracownik) `
     -Miary @(
@@ -589,8 +551,7 @@ Dodaj-GrupeMiar -Nazwa 'Straty Inwentaryzacja' -Tabela 'FactStratyInwentaryzacja
         @{ N='Straty Liczba Zdarzen'; K='LiczbaZdarzen'; A='Sum'; F='#,##0'; T='Integer' }
     )
 
-# --- 12. opinie i reklamacje ---
-# Oceny i NPS sa ukryte jako sumy (V=0) - sluza wylacznie jako licznik srednich.
+# 12. opinie i reklamacje
 Dodaj-GrupeMiar -Nazwa 'Opinie Reklamacje' -Tabela 'FactOpinieReklamacje' -Folder '10 Jakosc' `
     -Wymiary @($wData, $wCzasDnia, $wStacja, $wKlient, $wPracownik, $wPogoda) `
     -Miary @(
@@ -603,22 +564,16 @@ Dodaj-GrupeMiar -Nazwa 'Opinie Reklamacje' -Tabela 'FactOpinieReklamacje' -Folde
         @{ N='Opinie Kwota Rekompensaty Netto'; K='KwotaRekompensatyNetto'; A='Sum'; F='#,##0.00'; T='Currency' }
     )
 
-# zapis kostki (wymiary + wszystkie grupy miar) do serwera SSAS - ExpandFull obejmuje cala zawartosc
 $opts = [Microsoft.AnalysisServices.UpdateOptions]::ExpandFull
 $cube.Update($opts)
 Write-Host 'Zapisano kostke z grupami miar'
 
-# ============================================================================
-# 5. MIARY KALKULOWANE MDX, KPI I ZBIORY NAZWANE (52 miar, 4 KPI, 3 zbiory)
-# ============================================================================
+# Miary kalkulowane MDX, KPI i zbiory nazwane
 $mdx = @'
-/* ============================================================================
-   Miary kalkulowane MDX - kostka KostkaPaliwa
-   52 miar kalkulowanych, 4 KPI, 3 zbiory nazwane
-   ============================================================================ */
+/* Miary kalkulowane MDX kostka KostkaPaliw */
 CALCULATE;
 
-/* ======================= 01 PALIWA ======================= */
+/* 01 PALIWA */
 CREATE MEMBER CURRENTCUBE.[Measures].[Paliwa Marza] AS
     [Measures].[Paliwa Wartosc Netto] - [Measures].[Paliwa Koszt Zakupu],
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '01 Paliwa';
@@ -653,7 +608,7 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Paliwa Wskaznik Rabatow %] AS
         [Measures].[Paliwa Rabat] / ([Measures].[Paliwa Wartosc Netto] + [Measures].[Paliwa Rabat])),
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '01 Paliwa';
 
-/* ======================= 02 SKLEP ======================= */
+/* 02 SKLEP */
 CREATE MEMBER CURRENTCUBE.[Measures].[Sklep Marza] AS
     [Measures].[Sklep Wartosc Netto] - [Measures].[Sklep Koszt Towaru],
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '02 Sklep';
@@ -663,19 +618,17 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Sklep Marza %] AS
         [Measures].[Sklep Marza] / [Measures].[Sklep Wartosc Netto]),
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '02 Sklep';
 
-/* srednia cena sprzedazy 1 sztuki (poprawna nazwa - wczesniej "Srednia Wartosc Pozycji") */
 CREATE MEMBER CURRENTCUBE.[Measures].[Sklep Srednia Cena Sztuki] AS
     IIF(ISEMPTY([Measures].[Sklep Ilosc Sztuk]) OR [Measures].[Sklep Ilosc Sztuk] = 0, NULL,
         [Measures].[Sklep Wartosc Netto] / [Measures].[Sklep Ilosc Sztuk]),
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '02 Sklep';
 
-/* srednia wartosc pozycji paragonu = wartosc netto / liczba pozycji (poprawiony mianownik) */
 CREATE MEMBER CURRENTCUBE.[Measures].[Sklep Srednia Wartosc Pozycji] AS
     IIF(ISEMPTY([Measures].[Sklep Liczba Pozycji]) OR [Measures].[Sklep Liczba Pozycji] = 0, NULL,
         [Measures].[Sklep Wartosc Netto] / [Measures].[Sklep Liczba Pozycji]),
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '02 Sklep';
 
-/* ======================= 03 USLUGI ======================= */
+/* 03 USLUGI */
 CREATE MEMBER CURRENTCUBE.[Measures].[Uslugi Marza] AS
     [Measures].[Uslugi Wartosc Netto] - [Measures].[Uslugi Koszt Materialow],
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '03 Uslugi';
@@ -695,7 +648,7 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Uslugi Srednia Wartosc Zlecenia] AS
         [Measures].[Uslugi Wartosc Netto] / [Measures].[Uslugi Liczba Zlecen]),
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '03 Uslugi';
 
-/* ======================= 04 DOSTAWY ======================= */
+/* 04 DOSTAWY */
 CREATE MEMBER CURRENTCUBE.[Measures].[Dostawy Transport % Wartosci] AS
     IIF(ISEMPTY([Measures].[Dostawy Wartosc Netto]) OR [Measures].[Dostawy Wartosc Netto] = 0, NULL,
         [Measures].[Dostawy Koszt Transportu] / [Measures].[Dostawy Wartosc Netto]),
@@ -706,7 +659,7 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Dostawy Koszt Transportu na Litr] AS
         [Measures].[Dostawy Koszt Transportu] / [Measures].[Dostawy Ilosc]),
     FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = '04 Dostawy';
 
-/* ======================= 11 OGOLEM I ZYSK ======================= */
+/* 11 OGOLEM I ZYSK */
 CREATE MEMBER CURRENTCUBE.[Measures].[Sprzedaz Netto Ogolem] AS
     [Measures].[Paliwa Wartosc Netto] + [Measures].[Sklep Wartosc Netto] + [Measures].[Uslugi Wartosc Netto],
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '11 Ogolem i Zysk';
@@ -725,7 +678,6 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Udzial Paliw w Sprzedazy %] AS
         [Measures].[Paliwa Wartosc Netto] / [Measures].[Sprzedaz Netto Ogolem]),
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '11 Ogolem i Zysk';
 
-/* --- time intelligence --- */
 CREATE MEMBER CURRENTCUBE.[Measures].[Dynamika Sprzedazy R/R %] AS
     IIF(
         ISEMPTY([Measures].[Sprzedaz Netto Ogolem])
@@ -738,20 +690,17 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Dynamika Sprzedazy R/R %] AS
     ),
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '11 Ogolem i Zysk';
 
-/* sprzedaz narastajaco od poczatku roku (YTD = PeriodsToDate na poziomie roku) */
 CREATE MEMBER CURRENTCUBE.[Measures].[Sprzedaz YTD] AS
     IIF(ISEMPTY([Measures].[Sprzedaz Netto Ogolem]) OR [Data].[Kalendarz].CurrentMember.Level.Ordinal = 0, NULL,
         AGGREGATE(PERIODSTODATE([Data].[Kalendarz].[Rok], [Data].[Kalendarz].CurrentMember),
                   [Measures].[Sprzedaz Netto Ogolem])),
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '11 Ogolem i Zysk';
 
-/* srednia kroczaca z 7 okresow na poziomie biezacego czlonka hierarchii (dzien = 7 dni) */
 CREATE MEMBER CURRENTCUBE.[Measures].[Sprzedaz Srednia Kroczaca 7D] AS
     IIF([Data].[Kalendarz].CurrentMember.Level.Ordinal = 0, NULL,
         AVG(LASTPERIODS(7, [Data].[Kalendarz].CurrentMember), [Measures].[Sprzedaz Netto Ogolem])),
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '11 Ogolem i Zysk';
 
-/* udzial stacji/miasta we wspolnym rodzicu hierarchii Geograficzna (poziom All = NULL) */
 CREATE MEMBER CURRENTCUBE.[Measures].[Udzial w Regionie lub Miescie %] AS
     IIF(ISEMPTY([Measures].[Sprzedaz Netto Ogolem])
         OR [Stacja].[Geograficzna].CurrentMember.Level.Ordinal < 2
@@ -762,7 +711,7 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Udzial w Regionie lub Miescie %] AS
           / ([Stacja].[Geograficzna].CurrentMember.Parent, [Measures].[Sprzedaz Netto Ogolem])),
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '06 Ceny i Konkurencja';
 
-/* ======================= 05 ZBIORNIKI ======================= */
+/* 05 ZBIORNIKI */
 CREATE MEMBER CURRENTCUBE.[Measures].[Stany Sredni Stan Litrow] AS
     IIF(ISEMPTY([Measures].[Stany Liczba Pomiarow]) OR [Measures].[Stany Liczba Pomiarow] = 0, NULL,
         [Measures].[Stany Stan Litrow] / [Measures].[Stany Liczba Pomiarow]),
@@ -773,7 +722,6 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Stany Temperatura Srednia] AS
         [Measures].[Stany Temperatura] / [Measures].[Stany Liczba Pomiarow]),
     FORMAT_STRING = '0.0', VISIBLE = 1, DISPLAY_FOLDER = '05 Zbiorniki';
 
-/* stan na koniec okresu = ostatni dzien okresu z danymi (bez miar semi-additive Enterprise) */
 CREATE MEMBER CURRENTCUBE.[Measures].[Stany Stan Na Koniec Okresu] AS
     IIF(ISEMPTY([Measures].[Stany Stan Litrow]), NULL,
         SUM(TAIL(NONEMPTY(DESCENDANTS([Data].[Kalendarz].CurrentMember, [Data].[Kalendarz].[Data]),
@@ -788,18 +736,16 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Stany Pojemnosc Na Koniec Okresu] AS
             [Measures].[Stany Pojemnosc Sum])),
     FORMAT_STRING = '#,##0.000', VISIBLE = 1, DISPLAY_FOLDER = '05 Zbiorniki';
 
-/* zapelnienie na koniec okresu = stan / pojemnosc w tym samym, ostatnim dniu okresu */
 CREATE MEMBER CURRENTCUBE.[Measures].[Stany Zapelnienie Sieci %] AS
     IIF(ISEMPTY([Measures].[Stany Pojemnosc Na Koniec Okresu]) OR [Measures].[Stany Pojemnosc Na Koniec Okresu] = 0, NULL,
         [Measures].[Stany Stan Na Koniec Okresu] / [Measures].[Stany Pojemnosc Na Koniec Okresu]),
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '05 Zbiorniki';
 
-/* poprzednia wersja (sredni stan / max pojemnosc) zawyzala wynik - teraz wskaznik konca okresu */
 CREATE MEMBER CURRENTCUBE.[Measures].[Stany Zapelnienie %] AS
     [Measures].[Stany Zapelnienie Sieci %],
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '05 Zbiorniki';
 
-/* ======================= 06 CENY I KONKURENCJA ======================= */
+/* 06 CENY I KONKURENCJA */
 CREATE MEMBER CURRENTCUBE.[Measures].[Ceny Srednia Sprzedazy Netto] AS
     IIF(ISEMPTY([Measures].[Ceny Liczba Pomiarow]) OR [Measures].[Ceny Liczba Pomiarow] = 0, NULL,
         [Measures].[Ceny Sprzedazy Netto] / [Measures].[Ceny Liczba Pomiarow]),
@@ -825,7 +771,7 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Ceny Odchylenie od Konkurencji %] AS
         ([Measures].[Ceny Sprzedazy Netto] - [Measures].[Ceny Konkurencji Netto]) / [Measures].[Ceny Konkurencji Netto]),
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '06 Ceny i Konkurencja';
 
-/* ======================= 07 BUDZET I KOSZTY ======================= */
+/* 07 BUDZET I KOSZTY */
 CREATE MEMBER CURRENTCUBE.[Measures].[Realizacja Planu %] AS
     IIF(ISEMPTY([Measures].[Budzet Plan Wartosc Netto]) OR [Measures].[Budzet Plan Wartosc Netto] = 0, NULL,
         [Measures].[Sprzedaz Netto Ogolem] / [Measures].[Budzet Plan Wartosc Netto]),
@@ -860,7 +806,7 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Rentownosc Operacyjna %] AS
         [Measures].[Zysk Operacyjny EBITDA] / [Measures].[Sprzedaz Netto Ogolem]),
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '11 Ogolem i Zysk';
 
-/* ======================= 08 LOJALNOSC ======================= */
+/* 08 LOJALNOSC */
 CREATE MEMBER CURRENTCUBE.[Measures].[Wspolczynnik Spalania Punktow %] AS
     IIF(ISEMPTY([Measures].[Lojalnosc Punkty Naliczone]) OR [Measures].[Lojalnosc Punkty Naliczone] = 0, NULL,
         [Measures].[Lojalnosc Punkty Wydane] / [Measures].[Lojalnosc Punkty Naliczone]),
@@ -871,7 +817,7 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Srednia Wartosc Nagrody] AS
         [Measures].[Lojalnosc Wartosc Nagrody Netto] / [Measures].[Lojalnosc Liczba Operacji]),
     FORMAT_STRING = '#,##0.00', VISIBLE = 1, DISPLAY_FOLDER = '08 Lojalnosc';
 
-/* ======================= 09 AWARIE I STRATY ======================= */
+/* 09 AWARIE I STRATY */
 CREATE MEMBER CURRENTCUBE.[Measures].[Awarie Sredni Czas Przestoju MTTR] AS
     IIF(ISEMPTY([Measures].[Awarie Liczba Awarii]) OR [Measures].[Awarie Liczba Awarii] = 0, NULL,
         [Measures].[Awarie Czas Przestoju Min] / [Measures].[Awarie Liczba Awarii]),
@@ -887,7 +833,7 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Straty Udzial w Sprzedazy %] AS
         [Measures].[Straty Wartosc Straty Netto] / [Measures].[Sprzedaz Netto Ogolem]),
     FORMAT_STRING = '0.00%', VISIBLE = 1, DISPLAY_FOLDER = '09 Awarie i Straty';
 
-/* ======================= 10 JAKOSC ======================= */
+/* 10 JAKOSC */
 CREATE MEMBER CURRENTCUBE.[Measures].[Srednia Ocena Obslugi] AS
     IIF(ISEMPTY([Measures].[Opinie Liczba Ankiet]) OR [Measures].[Opinie Liczba Ankiet] = 0, NULL,
         [Measures].[Opinie Ocena Obslugi] / [Measures].[Opinie Liczba Ankiet]),
@@ -908,7 +854,7 @@ CREATE MEMBER CURRENTCUBE.[Measures].[Sredni Czas Rozpatrzenia Rekl Min] AS
         [Measures].[Opinie Czas Rozpatrzenia Min] / [Measures].[Opinie Liczba Zgloszen]),
     FORMAT_STRING = '#,##0.0', VISIBLE = 1, DISPLAY_FOLDER = '10 Jakosc';
 
-/* ======================= KPI (4) ======================= */
+/* KPI (4) */
 CREATE KPI CURRENTCUBE.[Marza Paliw KPI] AS
     [Measures].[Paliwa Marza %],
     GOAL = 0.075,
@@ -960,8 +906,6 @@ CREATE KPI CURRENTCUBE.[Zapelnienie Zbiornikow KPI] AS
     DISPLAY_FOLDER = 'KPI',
     CAPTION = 'Zapelnienie zbiornikow (pasmo optymalne 40-85%, cel 65%)';
 
-/* cel rentownosci 3,2% - wartosc dobrana do wygenerowanych danych (stacje A/B/C
-   roznia sie poziomem kosztow stalych, wiec statusy KPI sa zroznicowane) */
 CREATE KPI CURRENTCUBE.[Rentownosc Operacyjna KPI] AS
     [Measures].[Rentownosc Operacyjna %],
     GOAL = 0.032,
@@ -979,7 +923,7 @@ CREATE KPI CURRENTCUBE.[Rentownosc Operacyjna KPI] AS
     DISPLAY_FOLDER = 'KPI',
     CAPTION = 'Rentownosc operacyjna EBITDA / sprzedaz netto (cel 3,2%)';
 
-/* ======================= ZBIORY NAZWANE (3) ======================= */
+/* ZBIORY NAZWANE (3) */
 CREATE SET CURRENTCUBE.[Top 5 Stacji wg EBITDA] AS
     TOPCOUNT([Stacja].[Geograficzna].[Stacja].Members, 5, [Measures].[Zysk Operacyjny EBITDA]);
 
@@ -989,9 +933,9 @@ CREATE SET CURRENTCUBE.[Ostatnie 30 Dni] AS
 CREATE SET CURRENTCUBE.[Stacje Ponizej Planu Sprzedazy] AS
     FILTER([Stacja].[Geograficzna].[Stacja].Members,
            NOT ISEMPTY([Measures].[Realizacja Planu %]) AND [Measures].[Realizacja Planu %] < 1);
+
 '@
 
-# kontrola spojnosci: nazwy miar kalkulowanych uzyte w rolach musza istniec w skrypcie MDX
 $nazwyKalk = @([regex]::Matches($mdx, 'CREATE MEMBER CURRENTCUBE\.\[Measures\]\.\[([^\]]+)\]') | ForEach-Object { $_.Groups[1].Value })
 $liczbaKpi = ([regex]::Matches($mdx, 'CREATE KPI ')).Count
 $liczbaSet = ([regex]::Matches($mdx, 'CREATE SET ')).Count
@@ -1008,15 +952,10 @@ $cmd.Text = $mdx
 $cube.Update([Microsoft.AnalysisServices.UpdateOptions]::ExpandFull)
 Write-Host ('Dodano skrypt MDX z ' + $nazwyKalk.Count + ' miarami kalkulowanymi, ' + $liczbaKpi + ' KPI i ' + $liczbaSet + ' zbiorami')
 
-# ============================================================================
-# 6. ROLE I UPRAWNIENIA
-# ============================================================================
+# Role i uprawnienia
 function Dodaj-Role {
     param([string]$Nazwa, [string[]]$Czlonkowie, [bool]$Pelny = $false)
     $role = $db.Roles.Add($Nazwa)
-    # SSAS wymaga, aby konta czlonkow istnialy w domenie/systemie operacyjnym,
-    # dlatego role inne niz Administrator pozostaja bez czlonkow - dodaje sie ich w SSMS
-    # (Role -> Members) lub przez parametry -KontoAdministratora / -KontoDemonstracyjne.
     foreach ($c in $Czlonkowie) {
         if ($c) {
             $rm = New-Object Microsoft.AnalysisServices.RoleMember
@@ -1026,7 +965,6 @@ function Dodaj-Role {
     }
     $role.Update()
 
-    # uprawnienie do kostki tworzone fabryka kolekcji (Add(roleId)) - inaczej nie zostaje zapisane
     $cp = $cube.CubePermissions.Add($Nazwa, $Nazwa, $Nazwa)
     $cp.Read = [Microsoft.AnalysisServices.ReadAccess]::Allowed
     if ($Pelny) {
@@ -1039,11 +977,11 @@ function Dodaj-Role {
 
 Write-Host 'Tworzenie rol:'
 
-# --- rola 1: Administrator (pelne uprawnienia, przetwarzanie kostki) ---
+# rola 1: Administrator
 $rAdmin = Dodaj-Role -Nazwa 'Administrator' -Czlonkowie @($KontoAdministratora) -Pelny $true
 Write-Host '  rola Administrator: pelny dostep + przetwarzanie (konto z parametru -KontoAdministratora)'
 
-# --- rola 2: Analityk (pelny odczyt danych, bez zapisu) ---
+# rola 2: Analityk
 if ($KontoDemonstracyjne) {
     $rAnalityk = Dodaj-Role -Nazwa 'Analityk' -Czlonkowie @($KontoDemonstracyjne)
 } else {
@@ -1051,7 +989,7 @@ if ($KontoDemonstracyjne) {
 }
 Write-Host '  rola Analityk: odczyt calosci danych (bez zapisu i przetwarzania)'
 
-# --- rola 3: Kierownik Regionu (dane tylko dla regionow Polnoc i Zachod) ---
+# rola 3: Kierownik Regionu
 if ($KontoDemonstracyjne) {
     $rKierownik = Dodaj-Role -Nazwa 'Kierownik Regionu' -Czlonkowie @($KontoDemonstracyjne)
 } else {
@@ -1062,8 +1000,6 @@ $dp = $cpKier.DimensionPermissions.Add('Stacja')
 $dp.Read = [Microsoft.AnalysisServices.ReadAccess]::Allowed
 $ap = $dp.AttributePermissions.Add('Region')
 $ap.AllowedSet = '{[Stacja].[Region].&[Polnoc], [Stacja].[Region].&[Zachod]}'
-# wlacz sumy wizualne (wiersze niedozwolone nie wchodza do sum regionow) - przez refleksje,
-# bo nazwa wlasciwosci rozni sie miedzy wersjami biblioteki AMO
 $propVT = $dp.GetType().GetProperty('EnableVisualTotals')
 if ($propVT) {
     $propVT.SetValue($dp, $true)
@@ -1073,7 +1009,7 @@ if ($propVT) {
     Write-Host '  rola Kierownik Regionu: AllowedSet = Polnoc + Zachod'
 }
 
-# --- rola 4: Kasjer (odczyt bez miar kosztowych, marz i wycen finansowych) ---
+# rola 4: Kasjer
 if ($KontoDemonstracyjne) {
     $rKasjer = Dodaj-Role -Nazwa 'Kasjer' -Czlonkowie @($KontoDemonstracyjne)
 } else {
@@ -1081,7 +1017,6 @@ if ($KontoDemonstracyjne) {
 }
 $cpKasjer = $cube.CubePermissions[$rKasjer.Name]
 
-# miary bazowe blokowane dla roli Kasjer (koszty, marze, ceny zakupu, wartosci dostaw, budzet kosztow)
 $zakazaneBazowe = @(
     'Paliwa Koszt Zakupu', 'Sklep Koszt Towaru', 'Uslugi Koszt Materialow',
     'Dostawy Wartosc Netto', 'Dostawy Koszt Transportu',
@@ -1101,7 +1036,6 @@ foreach ($mg in $cube.MeasureGroups) {
     }
 }
 
-# miary kalkulowane dozwolone dla roli Kasjer (bez marz, EBITDA, rentownosci, udzialu strat)
 $dozwoloneKalk = @(
     'Paliwa Srednia Cena za Litr', 'Paliwa Litry na Transakcje', 'Paliwa Srednia Wartosc Transakcji', 'Paliwa Wskaznik Rabatow %',
     'Sklep Srednia Cena Sztuki', 'Sklep Srednia Wartosc Pozycji',
@@ -1118,7 +1052,6 @@ $dozwoloneKalk = @(
     'Srednia Ocena Obslugi', 'Srednia Ocena Czystosci', 'Sredni NPS', 'Sredni Czas Rozpatrzenia Rekl Min'
 )
 
-# walidacja: kazda nazwa miary kalkulowanej musi istniec w skrypcie MDX
 foreach ($k in $dozwoloneKalk) {
     if ($nazwyKalk -notcontains $k) { throw ('Rola Kasjer: nieznana miara kalkulowana ' + $k) }
 }
@@ -1134,9 +1067,7 @@ $cube.Update([Microsoft.AnalysisServices.UpdateOptions]::ExpandFull)
 
 Write-Host ('Role w bazie: ' + (($db.Roles | ForEach-Object { $_.Name }) -join ', '))
 
-# ============================================================================
-# 7. PRZETWORZENIE (ProcessFull), kontrola i podsumowanie
-# ============================================================================
+# Przetworzenie i kontrola
 Write-Host 'Przetworzenie bazy (ProcessFull) - moze potrwac 1-3 minuty...'
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 try {
@@ -1148,7 +1079,6 @@ try {
 $sw.Stop()
 Write-Host ('Przetworzenie zakonczone w ' + [int]$sw.Elapsed.TotalSeconds + ' s')
 
-# kontrola po przetworzeniu: kazda grupa miar musi miec partycje i miary, kazdy wymiar atrybuty
 $bledy = 0
 $sumaMiar = 0
 foreach ($mg in $cube.MeasureGroups) {
