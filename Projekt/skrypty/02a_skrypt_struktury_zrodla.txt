@@ -1,0 +1,390 @@
+-- Struktura bazy zrodlowej ZrodloPaliwa
+IF DB_ID('ZrodloPaliwa') IS NOT NULL
+BEGIN
+    ALTER DATABASE ZrodloPaliwa SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE ZrodloPaliwa;
+END
+GO
+CREATE DATABASE ZrodloPaliwa;
+GO
+USE ZrodloPaliwa;
+GO
+
+-- 1. TABELE ZRODLOWE (odwzorowanie systemu operacyjnego)
+-- Tabela: dbo.Konfiguracja
+CREATE TABLE dbo.Konfiguracja (
+    DataOd DATE NOT NULL,
+    DataDo DATE NOT NULL
+);
+GO
+
+-- Tabela: dbo.Stacje
+CREATE TABLE dbo.Stacje (
+    StacjaID         INT IDENTITY(1,1) PRIMARY KEY,
+    KodStacji        NVARCHAR(10) NOT NULL UNIQUE,
+    NazwaStacji      NVARCHAR(60) NOT NULL,
+    Region           NVARCHAR(30) NOT NULL,
+    Wojewodztwo      NVARCHAR(30) NOT NULL,
+    Miasto           NVARCHAR(40) NOT NULL,
+    KodPocztowy      NVARCHAR(10) NOT NULL,
+    Ulica            NVARCHAR(60) NOT NULL,
+    TypStacji        NVARCHAR(20) NOT NULL,
+    KlasaStacji      NVARCHAR(5)  NOT NULL,
+    CzyMaMyjnie      BIT NOT NULL,
+    CzyMaSklep       BIT NOT NULL,
+    CzyMaLadowarkeEV BIT NOT NULL,
+    LiczbaStanowisk  TINYINT NOT NULL,
+    DataOtwarcia     DATE NOT NULL
+);
+
+-- Tabela: dbo.Produkty
+CREATE TABLE dbo.Produkty (
+    ProduktID       INT IDENTITY(1,1) PRIMARY KEY,
+    KodProduktu     NVARCHAR(15) NOT NULL UNIQUE,
+    NazwaProduktu   NVARCHAR(60) NOT NULL,
+    Kategoria       NVARCHAR(30) NOT NULL,
+    Podkategoria    NVARCHAR(30) NOT NULL,
+    TypPaliwa       NVARCHAR(15) NOT NULL,
+    JednostkaMiary  NVARCHAR(5)  NOT NULL,
+    CzyPaliwo       BIT NOT NULL,
+    Marka           NVARCHAR(30) NOT NULL,
+    StawkaVAT       DECIMAL(4,2) NOT NULL,
+    KrajPochodzenia NVARCHAR(30) NOT NULL,
+    CenaNetto       DECIMAL(8,2) NOT NULL,
+    KosztNetto      DECIMAL(8,2) NOT NULL
+);
+
+-- Tabela: dbo.Dostawcy
+CREATE TABLE dbo.Dostawcy (
+    DostawcaID      INT IDENTITY(1,1) PRIMARY KEY,
+    KodDostawcy     NVARCHAR(10) NOT NULL UNIQUE,
+    NazwaDostawcy   NVARCHAR(60) NOT NULL,
+    NIP             NVARCHAR(15) NOT NULL,
+    Kraj            NVARCHAR(30) NOT NULL,
+    Wojewodztwo     NVARCHAR(30) NOT NULL,
+    Miasto          NVARCHAR(40) NOT NULL,
+    TypDostawcy     NVARCHAR(25) NOT NULL,
+    Koncern         NVARCHAR(30) NOT NULL,
+    TerminPlatnosci TINYINT NOT NULL,
+    DataUmowy       DATE NOT NULL,
+    CzyAktywny      BIT NOT NULL
+);
+
+-- Tabela: dbo.Klienci
+CREATE TABLE dbo.Klienci (
+    KlientID         INT IDENTITY(1,1) PRIMARY KEY,
+    KodKlienta       NVARCHAR(12) NOT NULL UNIQUE,
+    NazwaKlienta     NVARCHAR(60) NOT NULL,
+    TypKlienta       NVARCHAR(20) NOT NULL,
+    Segment          NVARCHAR(10) NOT NULL,
+    PoziomLojalnosci NVARCHAR(15) NOT NULL,
+    KartaFlotowa     NVARCHAR(20) NULL,
+    Wojewodztwo      NVARCHAR(30) NOT NULL,
+    Miasto           NVARCHAR(40) NOT NULL,
+    GrupaWiekowa     NVARCHAR(10) NOT NULL,
+    Plec             CHAR(1) NOT NULL,
+    DataRejestracji  DATE NOT NULL
+);
+
+-- Tabela: dbo.Pracownicy
+CREATE TABLE dbo.Pracownicy (
+    PracownikID      INT IDENTITY(1,1) PRIMARY KEY,
+    KodPracownika    NVARCHAR(10) NOT NULL UNIQUE,
+    Imie             NVARCHAR(30) NOT NULL,
+    Nazwisko         NVARCHAR(40) NOT NULL,
+    Stanowisko       NVARCHAR(25) NOT NULL,
+    Zmiana           NVARCHAR(10) NOT NULL,
+    StacjaID         INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
+    DataZatrudnienia DATE NOT NULL,
+    TypUmowy         NVARCHAR(15) NOT NULL,
+    Plec             CHAR(1) NOT NULL
+);
+
+-- Tabela: dbo.CzasDnia
+CREATE TABLE dbo.CzasDnia (
+    Godzina        TINYINT PRIMARY KEY,
+    EtykietaGodziny NVARCHAR(5) NOT NULL,
+    NrZmiany       TINYINT NOT NULL,
+    NazwaZmiany    NVARCHAR(20) NOT NULL,
+    PoraDnia       NVARCHAR(24) NOT NULL,
+    TypOknaRuchu   NVARCHAR(24) NOT NULL,
+    CzySzczyt      BIT NOT NULL,
+    CzyNoc         BIT NOT NULL,
+    CzyOknoSniadaniowe BIT NOT NULL,
+    CzyGodzinyPracy BIT NOT NULL,
+    StrefaTaryfowa NVARCHAR(15) NOT NULL
+);
+
+-- Tabela: dbo.Platnosci
+CREATE TABLE dbo.Platnosci (
+    KodPlatnosci         NVARCHAR(10) PRIMARY KEY,
+    NazwaMetody          NVARCHAR(40) NOT NULL,
+    GrupaPlatnosci       NVARCHAR(20) NOT NULL,
+    KategoriaKanalu      NVARCHAR(20) NOT NULL,
+    Operator             NVARCHAR(30) NOT NULL,
+    CzyBezgotowkowa      BIT NOT NULL,
+    CzyFlotowa           BIT NOT NULL,
+    TypDokumentu         NVARCHAR(20) NOT NULL,
+    ProwizjaProc         DECIMAL(5,2) NOT NULL,
+    TerminRozliczeniaDni TINYINT NOT NULL
+);
+
+-- Tabela: dbo.Pogody
+CREATE TABLE dbo.Pogody (
+    KodPogody       NVARCHAR(10) PRIMARY KEY,
+    NazwaProfilu    NVARCHAR(60) NOT NULL,
+    TypPogody       NVARCHAR(20) NOT NULL,
+    KategoriaTemp   NVARCHAR(15) NOT NULL,
+    PoziomOpadow    NVARCHAR(15) NOT NULL,
+    SilaWiatru      NVARCHAR(15) NOT NULL,
+    CzyOpad         BIT NOT NULL,
+    CzyMroz         BIT NOT NULL,
+    CzyUpal         BIT NOT NULL,
+    AlertPogodowy   NVARCHAR(20) NOT NULL,
+    WplywNaMyjnie   NVARCHAR(15) NOT NULL
+);
+
+-- Tabela: dbo.Promocje
+CREATE TABLE dbo.Promocje (
+    KodPromocji        NVARCHAR(10) PRIMARY KEY,
+    NazwaPromocji      NVARCHAR(60) NOT NULL,
+    TypPromocji        NVARCHAR(25) NOT NULL,
+    KategoriaObjeta    NVARCHAR(20) NOT NULL,
+    KanalPromocji      NVARCHAR(20) NOT NULL,
+    SegmentDocelowy    NVARCHAR(15) NOT NULL,
+    PoziomRabatuProc   DECIMAL(5,2) NOT NULL,
+    CzyStala           BIT NOT NULL,
+    CzyWymagaAplikacji BIT NOT NULL,
+    CzyAktywna         BIT NOT NULL
+);
+
+-- Tabela: dbo.Urzadzenia
+CREATE TABLE dbo.Urzadzenia (
+    UrzadzenieID        INT IDENTITY(1,1) PRIMARY KEY,
+    KodUrzadzenia       NVARCHAR(15) NOT NULL UNIQUE,
+    NazwaUrzadzenia     NVARCHAR(60) NOT NULL,
+    TypUrzadzenia       NVARCHAR(25) NOT NULL,
+    Producent           NVARCHAR(30) NOT NULL,
+    Model               NVARCHAR(30) NOT NULL,
+    RokProdukcji        SMALLINT NOT NULL,
+    StacjaID            INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
+    CzySamoobslugowe    BIT NOT NULL,
+    InterwalPrzegladuDni SMALLINT NOT NULL,
+    StatusUrzadzenia    NVARCHAR(20) NOT NULL
+);
+
+-- Tabela: dbo.Konkurenci
+CREATE TABLE dbo.Konkurenci (
+    KonkurentID     INT IDENTITY(1,1) PRIMARY KEY,
+    KodKonkurenta   NVARCHAR(10) NOT NULL UNIQUE,
+    NazwaKonkurenta NVARCHAR(60) NOT NULL,
+    Siec            NVARCHAR(30) NOT NULL,
+    SegmentCenowy   NVARCHAR(15) NOT NULL,
+    Wojewodztwo     NVARCHAR(30) NOT NULL,
+    Miasto          NVARCHAR(40) NOT NULL,
+    OdlegloscKm     DECIMAL(5,1) NOT NULL,
+    CzyMaMyjnie     BIT NOT NULL,
+    CzyMaSklep      BIT NOT NULL,
+    CzyCzynna24h    BIT NOT NULL,
+    CzyLadowarkaEV  BIT NOT NULL
+);
+
+-- Tabela: dbo.CennikDnia
+CREATE TABLE dbo.CennikDnia (
+    CennikID             INT IDENTITY(1,1) PRIMARY KEY,
+    DataSprzedazy        DATE NOT NULL,
+    StacjaID             INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
+    ProduktID            INT NOT NULL REFERENCES dbo.Produkty(ProduktID),
+    KodKonkurenta        NVARCHAR(10) NOT NULL,
+    CenaZakupuNetto      DECIMAL(8,3) NOT NULL,
+    CenaSprzedazyNetto   DECIMAL(8,3) NOT NULL,
+    CenaKonkurencjiNetto DECIMAL(8,3) NOT NULL,
+    LiczbaZmianCeny      TINYINT NOT NULL
+);
+
+-- Tabela: dbo.SprzedazPaliw
+CREATE TABLE dbo.SprzedazPaliw (
+    TransakcjaID         BIGINT IDENTITY(1,1) PRIMARY KEY,
+    NrTransakcji         NVARCHAR(24) NOT NULL,
+    DataSprzedazy        DATE NOT NULL,
+    Godzina              TINYINT NOT NULL,
+    StacjaID             INT NOT NULL,
+    ProduktID            INT NOT NULL,
+    KlientID             INT NOT NULL,
+    PracownikID          INT NOT NULL,
+    KodPlatnosci         NVARCHAR(10) NOT NULL,
+    KodPromocji          NVARCHAR(10) NOT NULL,
+    KodUrzadzenia        NVARCHAR(15) NOT NULL,
+    IloscLitrow          DECIMAL(10,3) NOT NULL,
+    CenaJednostkowaNetto DECIMAL(8,3) NOT NULL,
+    RabatKwotowy         DECIMAL(10,2) NOT NULL
+);
+
+-- Tabela: dbo.SprzedazSklepu
+CREATE TABLE dbo.SprzedazSklepu (
+    PozycjaID            BIGINT IDENTITY(1,1) PRIMARY KEY,
+    NrParagonu           NVARCHAR(24) NOT NULL,
+    DataSprzedazy        DATE NOT NULL,
+    Godzina              TINYINT NOT NULL,
+    StacjaID             INT NOT NULL,
+    ProduktID            INT NOT NULL,
+    KlientID             INT NOT NULL,
+    PracownikID          INT NOT NULL,
+    KodPlatnosci         NVARCHAR(10) NOT NULL,
+    KodPromocji          NVARCHAR(10) NOT NULL,
+    IloscSztuk           INT NOT NULL,
+    CenaJednostkowaNetto DECIMAL(8,2) NOT NULL,
+    RabatKwotowy         DECIMAL(10,2) NOT NULL
+);
+
+-- Tabela: dbo.Uslugi
+CREATE TABLE dbo.Uslugi (
+    ZlecenieID         BIGINT IDENTITY(1,1) PRIMARY KEY,
+    NrZlecenia         NVARCHAR(24) NOT NULL,
+    DataUslugi         DATE NOT NULL,
+    Godzina            TINYINT NOT NULL,
+    StacjaID           INT NOT NULL,
+    ProduktID          INT NOT NULL,
+    KlientID           INT NOT NULL,
+    PracownikID        INT NOT NULL,
+    KodPlatnosci       NVARCHAR(10) NOT NULL,
+    KodPogody          NVARCHAR(10) NOT NULL,
+    KodPromocji        NVARCHAR(10) NOT NULL,
+    KodUrzadzenia      NVARCHAR(15) NOT NULL,
+    LiczbaUslug        TINYINT NOT NULL,
+    CzasTrwaniaMin     SMALLINT NOT NULL,
+    CenaJednostkowaNetto DECIMAL(8,2) NOT NULL,
+    RabatKwotowy       DECIMAL(10,2) NOT NULL
+);
+
+-- Tabela: dbo.Dostawy
+CREATE TABLE dbo.Dostawy (
+    DostawaID          BIGINT IDENTITY(1,1) PRIMARY KEY,
+    NrDostawy          NVARCHAR(24) NOT NULL,
+    DataDostawy        DATE NOT NULL,
+    StacjaID           INT NOT NULL,
+    ProduktID          INT NOT NULL,
+    DostawcaID         INT NOT NULL,
+    IloscDostarczona   DECIMAL(12,3) NOT NULL,
+    CenaZakupuJedn     DECIMAL(8,3) NOT NULL,
+    KosztTransportu    DECIMAL(10,2) NOT NULL,
+    RabatDostawcy      DECIMAL(10,2) NOT NULL,
+    LiczbaCystern      TINYINT NOT NULL
+);
+
+-- Tabela: dbo.StanyZbiornikow
+CREATE TABLE dbo.StanyZbiornikow (
+    PomiarID             BIGINT IDENTITY(1,1) PRIMARY KEY,
+    DataPomiaru          DATE NOT NULL,
+    StacjaID             INT NOT NULL,
+    ProduktID            INT NOT NULL,
+    KodPogody            NVARCHAR(10) NOT NULL,
+    StanLitrow           DECIMAL(12,3) NOT NULL,
+    PojemnoscZbiornika   DECIMAL(12,3) NOT NULL,
+    IloscSprzedanaDnia   DECIMAL(12,3) NOT NULL,
+    IloscDostarczonaDnia DECIMAL(12,3) NOT NULL,
+    TemperaturaZbiornika TINYINT NOT NULL,
+    LiczbaDostawDnia     TINYINT NOT NULL
+);
+
+-- Tabela: dbo.KategorieKosztow
+CREATE TABLE dbo.KategorieKosztow (
+    KategoriaKosztu NVARCHAR(30) PRIMARY KEY,
+    GrupaKosztu     NVARCHAR(20) NOT NULL,
+    UdzialProc      DECIMAL(5,2) NOT NULL,
+    CzyKosztStaly   BIT NOT NULL,
+    Opis            NVARCHAR(80) NOT NULL
+);
+
+-- Tabela: dbo.BudzetPlan
+CREATE TABLE dbo.BudzetPlan (
+    BudzetPlanID      BIGINT IDENTITY(1,1) PRIMARY KEY,
+    DataMiesiaca      DATE NOT NULL,
+    StacjaID          INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
+    ProduktID         INT NOT NULL REFERENCES dbo.Produkty(ProduktID),
+    PlanIlosc         DECIMAL(14,3) NOT NULL,
+    PlanWartoscNetto  DECIMAL(14,2) NOT NULL,
+    PlanKoszt         DECIMAL(14,2) NOT NULL,
+    PlanMarza         DECIMAL(14,2) NOT NULL,
+    LiczbaDniMiesiaca TINYINT NOT NULL
+);
+
+-- Tabela: dbo.ProgramLojalnosciowy
+CREATE TABLE dbo.ProgramLojalnosciowy (
+    OperacjaID         BIGINT IDENTITY(1,1) PRIMARY KEY,
+    NrOperacji         NVARCHAR(28) NOT NULL UNIQUE,
+    DataOperacji       DATE NOT NULL,
+    Godzina            TINYINT NOT NULL,
+    StacjaID           INT NOT NULL,
+    KlientID           INT NOT NULL,
+    KodPlatnosci       NVARCHAR(10) NOT NULL,
+    KodPromocji        NVARCHAR(10) NOT NULL,
+    PunktyNaliczone    INT NOT NULL,
+    PunktyWydane       INT NOT NULL,
+    WartoscNagrodyNetto DECIMAL(10,2) NOT NULL,
+    KosztNagrodyNetto  DECIMAL(10,2) NOT NULL,
+    LiczbaOperacji     TINYINT NOT NULL
+);
+
+-- Tabela: dbo.AwarieSerwis
+CREATE TABLE dbo.AwarieSerwis (
+    AwarieID            BIGINT IDENTITY(1,1) PRIMARY KEY,
+    NrZgloszenia        NVARCHAR(28) NOT NULL UNIQUE,
+    DataZdarzenia       DATE NOT NULL,
+    Godzina             TINYINT NOT NULL,
+    StacjaID            INT NOT NULL,
+    PracownikID         INT NOT NULL,
+    KodPogody           NVARCHAR(10) NOT NULL,
+    KodUrzadzenia       NVARCHAR(15) NOT NULL,
+    LiczbaAwarii        TINYINT NOT NULL,
+    CzasPrzestojuMin    SMALLINT NOT NULL,
+    CzasReakcjiMin      SMALLINT NOT NULL,
+    KosztNaprawyNetto   DECIMAL(10,2) NOT NULL,
+    SzacowanaStrataNetto DECIMAL(12,2) NOT NULL
+);
+
+-- Tabela: dbo.KosztyOperacyjne
+CREATE TABLE dbo.KosztyOperacyjne (
+    KosztID         BIGINT IDENTITY(1,1) PRIMARY KEY,
+    DataMiesiaca    DATE NOT NULL,
+    StacjaID        INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
+    KategoriaKosztu NVARCHAR(30) NOT NULL,
+    KwotaNetto      DECIMAL(12,2) NOT NULL,
+    KwotaBrutto     DECIMAL(12,2) NOT NULL,
+    KwotaPlanNetto  DECIMAL(12,2) NOT NULL,
+    LiczbaFaktur    TINYINT NOT NULL,
+    LiczbaJednostek DECIMAL(12,2) NOT NULL
+);
+
+-- Tabela: dbo.StratyInwentaryzacja
+CREATE TABLE dbo.StratyInwentaryzacja (
+    StrataID              BIGINT IDENTITY(1,1) PRIMARY KEY,
+    DataMiesiaca          DATE NOT NULL,
+    StacjaID              INT NOT NULL REFERENCES dbo.Stacje(StacjaID),
+    ProduktID             INT NOT NULL REFERENCES dbo.Produkty(ProduktID),
+    PracownikID           INT NOT NULL,
+    IloscUbytku           DECIMAL(12,3) NOT NULL,
+    WartoscStratyNetto    DECIMAL(12,2) NOT NULL,
+    KosztZakupuStraty     DECIMAL(12,2) NOT NULL,
+    WartoscOdzyskanaNetto DECIMAL(12,2) NOT NULL,
+    LiczbaZdarzen         TINYINT NOT NULL
+);
+
+-- Tabela: dbo.OpinieReklamacje
+CREATE TABLE dbo.OpinieReklamacje (
+    OpiniaID              BIGINT IDENTITY(1,1) PRIMARY KEY,
+    NrZgloszenia          NVARCHAR(28) NOT NULL UNIQUE,
+    DataAnkiety           DATE NOT NULL,
+    Godzina               TINYINT NOT NULL,
+    StacjaID              INT NOT NULL,
+    KlientID              INT NOT NULL,
+    PracownikID           INT NOT NULL,
+    KodPogody             NVARCHAR(10) NOT NULL,
+    OcenaObslugi          TINYINT NOT NULL,
+    OcenaCzystosci        TINYINT NOT NULL,
+    WynikNPS              TINYINT NOT NULL,
+    CzasRozpatrzeniaMin   INT NOT NULL,
+    KwotaRekompensatyNetto DECIMAL(10,2) NOT NULL,
+    LiczbaZgloszen        TINYINT NOT NULL
+);
+GO
