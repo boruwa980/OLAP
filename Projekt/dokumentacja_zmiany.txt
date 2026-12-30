@@ -295,8 +295,7 @@ Baza usług analitycznych: KostkaPaliwa na instancji localhost\SQL2025SETAB
 - NT Service\MSOLAP$SQL2025SETAB, któremu nadano db_datareader
 skryptem 08_wymagania_wstepne.txt). Widok danych: DSV_HurtowniaPaliwa (25 tabel,
 klucze główne + 67 relacji kluczy obcych fakt->wymiar). Kostka zawiera 13
-wymiarów, 12 grup miar, 76 miar bazowych, 52 miary kalkulowane MDX, 4 KPI
-i 3 zbiory nazwane.
+wymiarów, 12 grup miar, 76 miar bazowych i 52 miary kalkulowane MDX.
 
 7.1. GRUPY MIAR I MIARY BAZOWE (76 miar)
 
@@ -325,9 +324,6 @@ Stany Liczba Pomiarów (Count), Stany Stan Litrów (Sum),
 Stany Pojemność Zbiornika (Max), Stany Pojemność Sum (Sum, ukryta),
 Stany Sprzedaż Dnia (Sum), Stany Dostawa Dnia (Sum),
 Stany Temperatura (Sum), Stany Liczba Dostaw Dnia (Sum)
-Uwaga: wersja Standard nie obsługuje miar semi-additive (LastNonEmpty,
-AverageOfChildren – tylko Enterprise), dlatego średnie, wskaźniki migawkowe
-i stan na koniec okresu zbudowano jako miary kalkulowane MDX.
 
 Grupa miar "Ceny Dnia" (tabela FactCenyDnia):
 Ceny Liczba Pomiarów (Count), Ceny Sprzedaży Netto (Sum, ukryta),
@@ -369,11 +365,6 @@ Opinie Kwota Rekompensaty Netto (Sum)
 (oceny i NPS są ukryte jako sumy – nie są addytywne; służą wyłącznie jako
 licznik średnich: średnia = suma ocen / liczba ankiet)
 
- Miary bazowe są pogrupowane w foldery wyświetlania (DisplayFolder):
- 01 Paliwa, 02 Sklep, 03 Usługi, 04 Dostawy, 05 Zbiorniki,
- 06 Ceny i Konkurencja, 07 Budżet i Koszty, 08 Lojalność,
- 09 Awarie i Straty, 10 Jakość, 11 Ogółem i Zysk + folder KPI.
-
 7.2. MIARY KALKULOWANE MDX (52 miary, skrypt MDX w kostce)
 
 Paliwa (folder 01 Paliwa):
@@ -389,8 +380,6 @@ Paliwa (folder 01 Paliwa):
 9. [Sklep Marża %]                     = [Sklep Marża] / [Sklep Wartość Netto]
 10. [Sklep Średnia Cena Sztuki]         = [Sklep Wartość Netto] / [Sklep Ilość Sztuk]
 11. [Sklep Średnia Wartość Pozycji]     = [Sklep Wartość Netto] / [Sklep Liczba Pozycji]
-      (poprawka: mianownikiem jest liczba pozycji paragonu, a nie liczba sztuk;
-       nazwa [Sklep Średnia Cena Sztuki] to dawna "Średnia Wartość Pozycji")
   Usługi (folder 03 Usługi):
 12. [Usługi Marża]                      = [Usługi Wartość Netto] - [Usługi Koszt Materiałów]
 13. [Usługi Marża %]                    = [Usługi Marża] / [Usługi Wartość Netto]
@@ -416,7 +405,6 @@ Paliwa (folder 01 Paliwa):
 25. [Udział w Regionie lub Mieście %]   = [Sprzedaż Netto Ogółem] /
                                             ([Stacja].[Geograficzna].CurrentMember.Parent,
                                              [Sprzedaż Netto Ogółem])
-                                             (poziom All zwraca NULL)
 26. [Zysk Operacyjny EBITDA]            = [Marża Ogółem] - [Koszty Kwota Netto]
 27. [Rentowność Operacyjna %]           = [Zysk Operacyjny EBITDA] / [Sprzedaż Netto Ogółem]
   Zbiorniki (folder 05 Zbiorniki):
@@ -429,7 +417,6 @@ Paliwa (folder 01 Paliwa):
 32. [Stany Zapełnienie Sieci %]         = [Stany Stan Na Koniec Okresu]
                                             / [Stany Pojemność Na Koniec Okresu]
 33. [Stany Zapełnienie %]               = [Stany Zapełnienie Sieci %]
-      (poprawka błędu: poprzednio średni stan / MAX(pojemność) zawyżał wynik)
   Ceny i konkurencja (folder 06 Ceny i Konkurencja):
 34. [Ceny Średnia Sprzedaży Netto]      = [Ceny Sprzedaży Netto] / [Ceny Liczba Pomiarów]
 35. [Ceny Średnia Zakupu Netto]         = [Ceny Zakupu Netto] / [Ceny Liczba Pomiarów]
@@ -457,21 +444,6 @@ Paliwa (folder 01 Paliwa):
 51. [Średni NPS]                        = [Opinie Wynik NPS] / [Opinie Liczba Ankiet]
 52. [Średni Czas Rozpatrzenia Rekl Min] = [Opinie Czas Rozpatrzenia Min] / [Opinie Liczba Zgłoszeń]
 
-KPI (4 obiekty CREATE KPI, folder KPI):
-- [Marża Paliw KPI]                – wartość [Paliwa Marża %], cel 7,5%,
-                                       status 1/0/-1 (>=7,5% / >=7,0% / poniżej), trend r/r
-- [Realizacja Planu Sprzedaży KPI] – wartość [Realizacja Planu %], cel 100%,
-                                       status 1/0/-1 (>=100% / >=95% / poniżej), trend r/r
-- [Zapełnienie Zbiorników KPI]     – wartość [Stany Zapełnienie Sieci %], cel 65%,
-                                       status 1 w paśmie 40–85%, 0 w 30–40% lub 85–92%, -1 poza
-- [Rentowność Operacyjna KPI]      – wartość [Rentowność Operacyjna %], cel 3,2%
-                                       (dobrany do wygenerowanych danych – stacje klasy A/B/C
-                                        różnią się kosztami stałymi, więc statusy są zróżnicowane)
-
- Zbiory nazwane (3 obiekty CREATE SET):
-  - [Top 5 Stacji wg EBITDA]              – TOPCOUNT stacji po [Zysk Operacyjny EBITDA]
-  - [Ostatnie 30 Dni]                     – LASTPERIODS(30, ostatni dzień z danymi sprzedaży)
-  - [Stacje Ponizej Planu Sprzedazy]      – FILTER stacji z [Realizacja Planu %] < 1
 
 7.3. WYMIARY KOSTKI: ATRYBUTY I HIERARCHIE
 
@@ -484,8 +456,6 @@ KPI (4 obiekty CREATE KPI, folder KPI):
                Tygodnie     : Rok > RokTydzien
    relacje atrybutów: Data>RokMiesiac, RokMiesiac>RokKwartal,
    RokKwartal>RokPolrocze, RokPolrocze>Rok, Polrocze>RokPolrocze, RokTydzien>Rok
-   (klucze złożone RokPolrocze / RokKwartal / RokMiesiac / RokTydzien są niezbędne,
-    bo półrocze, kwartał i miesiąc nie są unikalne w skali lat)
 
  Wymiar Stacja (14 atrybutów, 3 hierarchie):
    atrybuty: Stacja (klucz), KodStacji, Region, Wojewodztwo, Miasto, KodPocztowy,
@@ -531,8 +501,6 @@ KPI (4 obiekty CREATE KPI, folder KPI):
                Taryfy      : StrefaTaryfowa > Godzina
    relacje: Godzina>PoraDnia, PoraDnia>NrZmiany, NrZmiany>NazwaZmiany,
             Godzina>TypOknaRuchu, Godzina>StrefaTaryfowa
-   (pasma PoraDnia: 22-02, 02-06, 06-10, 10-14, 14-18, 18-22 - każde pasmo w całości
-    należy do jednej zmiany, więc relacja PoraDnia>NrZmiany jest poprawna)
 
  Wymiar Platnosc (11 atrybutów, 2 hierarchie):
    atrybuty: Platnosc (klucz), KodPlatnosci, NazwaMetody, GrupaPlatnosci,
@@ -549,7 +517,7 @@ KPI (4 obiekty CREATE KPI, folder KPI):
                Temperatura    : KategoriaTemp > Pogoda
                Wplyw na myjnie: WplywNaMyjnie > Pogoda
    relacje: Pogoda>TypPogody, Pogoda>KategoriaTemp, Pogoda>PoziomOpadow,
-            Pogoda>WplywNaMyjnie (drzewo - bez rombów)
+            Pogoda>WplywNaMyjnie
 
  Wymiar Promocja (11 atrybutów, 2 hierarchie):
    atrybuty: Promocja (klucz), KodPromocji, NazwaPromocji, TypPromocji,
@@ -567,7 +535,6 @@ KPI (4 obiekty CREATE KPI, folder KPI):
                Status         : StatusUrzadzenia > Urzadzenie
    relacje: Urzadzenie>Producent, Producent>TypUrzadzenia, Urzadzenie>NazwaStacji,
             NazwaStacji>Region, Urzadzenie>StatusUrzadzenia
-   (każdy producent produkuje urządzenia jednego typu - drzewo bez rombów)
 
  Wymiar Konkurent (12 atrybutów, 3 hierarchie):
    atrybuty: Konkurent (klucz), KodKonkurenta, NazwaKonkurenta, Siec,
@@ -581,11 +548,6 @@ KPI (4 obiekty CREATE KPI, folder KPI):
    atrybuty: KategoriaKosztu (klucz), GrupaKosztu, UdzialProc, CzyKosztStaly, Opis
    hierarchia: Grupy kosztow : GrupaKosztu > KategoriaKosztu
 
- Atrybuty kluczowe mają nazwy złożone z kolumn tekstowych (np. Stacja ->
- NazwaStacji, Klient -> NazwaKlienta, Pracownik -> NazwaPracownika, Data -> Data
- w formacie daty, Pogoda -> NazwaProfilu, Urzadzenie -> NazwaUrzadzenia).
- Wszystkie relacje atrybutów tworzą drzewa (1:N) - bez rombów, co eliminuje
- ostrzeżenia przetwarzania (duplicate/missing key).
 
 7.4. POWIĄZANIA GRUP MIAR I WYMIARÓW (wymiarowanie grup miar)
 
@@ -610,10 +572,7 @@ KPI (4 obiekty CREATE KPI, folder KPI):
  Każda grupa miar jest powiązana z wymiarami przez wymiarowanie regularne
  (RegularMeasureGroupDimension) z atrybutem ziarna = atrybut kluczowy wymiaru.
  Wymiary niezwiązane z daną grupą miar zwracają w zapytaniach wartość pustą dla
- jej miar. Uwaga: miary [Zysk Operacyjny EBITDA], [Rentowność Operacyjna %],
- [Realizacja Planu %] i [Realizacja Budżetu Kosztów %] porównują grupy miar
- powiązane z różnymi wymiarami - należy je analizować na poziomie Data i Stacja
- (na tych wymiarach powiązane są wszystkie potrzebne grupy miar).
+ jej miar.
 
 7.5. ROLE I ZESTAW UPRAWNIEŃ
 
@@ -636,8 +595,8 @@ KPI (4 obiekty CREATE KPI, folder KPI):
  4) Kasjer - odczyt z OGRANICZENIEM KOMÓREK (cell data permission): dozwolona
     lista miar (poziom ilościowy i wartościowy sprzedaży, czasu, jakości,
     zbiorników, planu sprzedaży bez kosztów). ZABLOKOWANE są:
-      - koszty i marże: Paliwa Koszt Zakupu, Sklep Koszt Towaru, Uslugi Koszt
-        Materialow, Paliwa Marza, Paliwa Marza %, Paliwa Marza na Litr, Sklep
+      - koszty i marże: Paliwa Koszt Zakupu, Sklep Koszt Towaru, Usługi Koszt
+        Materiałów, Paliwa Marża, Paliwa Marża %, Paliwa Marża na Litr, Sklep
         Marża, Sklep Marża %, Usługi Marża, Usługi Marża %, Marża Ogółem,
         Marża Ogółem %, Zysk Operacyjny EBITDA, Rentowność Operacyjna %,
         Realizacja Marzy Plan %, Straty Udział w Sprzedaży %, Straty Wartość
@@ -1202,74 +1161,5 @@ WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Typ paliwa].[TypPaliwa].&[PB
 
 (Wszystkie 26 zapytań z wynikami - w pliku raport\wyniki_zapytan_MDX.txt;
  zapytania 1-26 w pliku 05_zapytania_MDX.txt.)
-
--------------------------------------------------------------------------------
-10. STRUKTURA PLIKÓW PROJEKTU
--------------------------------------------------------------------------------
-
-Pliki w archiwum ZIP (bez niniejszej dokumentacji - zgodnie z wymaganiami):
-  skrypty\01_skrypt_hurtowni.txt        - skrypt utworzenia hurtowni (DDL 13 wymiarów,
-                                          12 faktów, klucze, indeksy)
-  skrypty\02_skrypt_zrodla_danych.txt   - skrypt bazy źródłowej + generator danych
-  skrypty\03_skrypt_etl.txt             - skrypt ładowania (ETL: 26 procedur etl.* (25 ładujących + orkiestrator),
-                                          dziennik, orkiestrator)
-  skrypty\04_skrypt_kostki_SSAS.txt     - skrypt utworzenia bazy SSAS (PowerShell + AMO)
-  skrypty\05_zapytania_MDX.txt          - przykładowe zapytania MDX (26)
-  skrypty\06_uruchom_zapytania_MDX.txt  - uruchomienie zapytań MDX (PowerShell + ADOMD)
-  skrypty\07_skrypt_raportu_Excel.txt   - generowanie raportu Excel (PowerShell + Excel COM)
-  skrypty\08_wymagania_wstepne.txt      - nadanie uprawnień kontu usługi SSAS
-  skrypty\09_backup.txt                 - skrypt wykonania kopii zapasowych (z kompresją)
-  skrypty\10_demo_obrona.txt            - 5 zapytań na 3-minutowe demo + test ról
-  raport\Raport_OLAP_KostkaPaliwa.xlsx  - raport Excel: 15 tabel przestawnych + 15 wykresów
-                                          podłączone do kostki (14 arkuszy)
-  raport\wyniki_zapytan_MDX.txt         - wyniki wszystkich 26 zapytań MDX
-  backup\ZrodloPaliwa.bak               - kopia zapasowa bazy źródłowej
-  backup\HurtowniaPaliwa.bak            - kopia zapasowa hurtowni
-
-Dokumentacja.txt (ten plik) jest przekazywana OSOBNO, nie w archiwum ZIP.
-
--------------------------------------------------------------------------------
-11. INSTRUKCJA URUCHOMIENIA OD ZERA
--------------------------------------------------------------------------------
-
-Wymagania: SQL Server 2025 z usługą Analysis Services (tryb Multidimensional),
-konto z uprawnieniami sysadmin, składnik AMO (SSMS 22), Excel.
-
-Domyślna instancja: localhost\SQL2025SETAB (parametr domyślny we wszystkich
-skryptach). Na innym komputerze należy użyć nazwy hosta zamiast "localhost"
-(sqlcmd -S) oraz parametru -Instancja w skryptach 04, 06, 07.
-
-Kolejność (sqlcmd -S "localhost\SQL2025SETAB" -E -C -I -i <plik> -b):
-  1) 01_skrypt_hurtowni.txt          - tworzy bazę HurtowniaPaliwa (schemat, tabele)
-  2) 02_skrypt_zrodla_danych.txt     - tworzy bazę ZrodloPaliwa i generuje dane
-  3) 03_skrypt_etl.txt               - tworzy procedury ETL
-     EXEC etl.UruchomEtl;            - ładuje hurtownię (25 kroków: 13 wymiarów + 12 faktów, dziennik w etl.EtlLog)
-  4) 08_wymagania_wstepne.txt        - nadaje db_datareader kontu usługi SSAS
-  5) 04_skrypt_kostki_SSAS.txt       - uruchomić kopię z rozszerzeniem .ps1:
-     powershell -ExecutionPolicy Bypass -File 04_skrypt_kostki_SSAS.ps1
-     (tworzy bazę KostkaPaliwa i wykonuje ProcessFull; opcjonalnie
-      -Instancja "NAZWA_HOSTA\SQL2025SETAB", -KontoAdministratora "DOMENA\login")
-  6) 06_uruchom_zapytania_MDX.txt    - kopia .ps1, uruchamia 26 zapytań MDX
-  7) 07_skrypt_raportu_Excel.txt     - kopia .ps1, generuje raport Excel
-  8) 09_backup.txt                   - kopie zapasowe baz (katalog w zmiennej @Katalog)
-
-Uwaga: skrypty 04, 06, 07 to skrypty PowerShell (wymagają rozszerzenia .ps1 przy
-uruchamianiu) - ze względu na wymagany format TXT są zapisane z rozszerzeniem .txt
-i przed uruchomieniem wystarczy skopiować je do pliku .ps1 (po uruchomieniu
-kopie .ps1 usunąć przed spakowaniem projektu).
-
-Weryfikacja w SSMS:
-  - Hurtownia: Object Explorer -> Databases -> HurtowniaPaliwa -> Tables
-  - ETL:       SELECT * FROM HurtowniaPaliwa.etl.EtlLog ORDER BY LogID
-  - Kostka:    Object Explorer -> Analysis Services -> localhost\SQL2025SETAB
-               -> Databases -> KostkaPaliwa -> Cubes -> KostkaPaliwa
-               (New Query -> MDX, np. zapytania z pkt 9 lub 10_demo_obrona.txt)
-  - Role:      KostkaPaliwa -> Roles (Administrator, Analityk, Kierownik Regionu, Kasjer)
-
-Test idempotentności ETL:
-  EXEC HurtowniaPaliwa.etl.UruchomEtl;   -- pierwsze uruchomienie
-  SELECT COUNT(*) FROM HurtowniaPaliwa.dbo.FactSprzedazPaliw;  -- zapisz wynik
-  EXEC HurtowniaPaliwa.etl.UruchomEtl;   -- drugie uruchomienie: 0 nowych wierszy
-  SELECT COUNT(*) FROM HurtowniaPaliwa.dbo.FactSprzedazPaliw;  -- wynik bez zmian
 
 ===============================================================================
