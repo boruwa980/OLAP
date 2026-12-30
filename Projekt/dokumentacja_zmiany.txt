@@ -1023,10 +1023,11 @@ DimKategoriaKosztu (wymiar techniczny kosztów operacyjnych)
   ZrodloPaliwa.dbo.BudzetPlan, KosztyOperacyjne, StratyInwentaryzacja,
      ProgramLojalnosciowy, AwarieSerwis, OpinieReklamacje - tabele analityczne
      sieci (źródło dla 6 nowych tabel faktów)
-  ZrodloPaliwa.dbo.KalendarzDni, Tally, GenStacjaDzien, GenPracownikStacja,
-     GenPojemnosc, GenPogodaSezon, GenPogodaDzien, GenUrzadzenieStacja,
-     GenUrzadzenieLiczba, GenUrzadzenieWszystkie, GenPromocjaKategoria,
-     GenPromocjaLiczba - tabele pomocnicze generatora danych
+  tabele pomocnicze generatora danych (#KalendarzDni, #Tally, #GenStacjaDzien,
+     #GenPracownikStacja, #GenPojemnosc, #GenPogodaSezon, #GenPogodaDzien,
+     #GenUrzadzenieStacja, #GenUrzadzenieLiczba, #GenUrzadzenieWszystkie,
+     #GenPromocjaKategoria, #GenPromocjaLiczba) - tabele tymczasowe w skrypcie
+     02b_skrypt_generowania_danych.txt (nie są obiektami bazy źródłowej)
 
 -------------------------------------------------------------------------------
 9. PRZYKŁADOWE ZAPYTANIA MDX
