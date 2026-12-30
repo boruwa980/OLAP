@@ -54,7 +54,8 @@ straty inwentaryzacyjne, program lojalnościowy, awarie serwisowe oraz opinie i
 reklamacje klientów (NPS).
 
 Ponieważ dane rzeczywistych sieci paliwowych są chronione tajemnicą handlową, 
-dane zostały wygenerowane syntetycznie skryptem 02_skrypt_zrodla_danych.txt 
+dane zostały wygenerowane syntetycznie skryptami 02a_skrypt_struktury_zrodla.txt
+(struktura bazy źródłowej) i 02b_skrypt_generowania_danych.txt (dane) 
 według rozkładów odwzorowujących realia rynku: liczby transakcji zależne od 
 klasy stacji (A/B/C) i typu (autostradowa, tranzytowa, miejska, podmiejska), 
 sezonowości miesięcznej i ruchu weekendowego, cen paliw z trendem inflacyjnym 
@@ -230,7 +231,7 @@ inteligentny DataID w formacie yyyymmdd (INT).
 6. OPIS ŁADOWANIA DANYCH DO HURTOWNI
 
 Ładowanie realizuje skrypt 03_skrypt_etl.txt (procedury w schemacie etl bazy
-HurtowniaPaliwa). Źródłem jest baza ZrodloPaliwa (skrypt 02). Proces uruchamia
+HurtowniaPaliwa). Źródłem jest baza ZrodloPaliwa (skrypty 02a i 02b). Proces uruchamia
 procedura etl.UruchomEtl.
 
 Kroki ETL (kolejność wymuszona przez klucze obce - najpierw 13 wymiarów,
@@ -284,7 +285,7 @@ Cechy rozwiązania:
    ponowne uruchomienie EXEC etl.UruchomEtl wstawia 0 wierszy,
  - mapowanie kluczy: źródło -> klucz biznesowy -> klucz sztuczny wymiaru,
  - wymiary: SCD typ 1 (nadpisywanie atrybutów bez historii),
- - pełne odtworzenie od zera skryptami 01 -> 02 -> 03.
+ - pełne odtworzenie od zera skryptami 01 -> 02a -> 02b -> 03.
 
 7. OPIS WYBRANEGO ROZWIĄZANIA ANALITYCZNEGO - SSAS MULTIDIMENSIONAL (MDX)
 
