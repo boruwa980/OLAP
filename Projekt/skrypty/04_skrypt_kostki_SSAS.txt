@@ -8,10 +8,28 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# biblioteki AMO (skladnik SSMS 22)
-$amoDir = 'C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\'
-try { Add-Type -Path ($amoDir + 'Microsoft.AnalysisServices.Core.dll') -ErrorAction SilentlyContinue } catch { }
-Add-Type -Path ($amoDir + 'Microsoft.AnalysisServices.dll')
+# biblioteki AMO/ADOMD (SSMS / SQL Server)
+$amoDir = $null
+$amoKandydaci = @(
+    'C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE',
+    'C:\Program Files (x86)\Microsoft SQL Server Management Studio 22\Release\Common7\IDE',
+    'C:\Program Files\Microsoft SQL Server Management Studio 21\Release\Common7\IDE',
+    'C:\Program Files (x86)\Microsoft SQL Server Management Studio 21\Release\Common7\IDE',
+    'C:\Program Files\Microsoft SQL Server Management Studio 20\Release\Common7\IDE',
+    'C:\Program Files (x86)\Microsoft SQL Server Management Studio 20\Release\Common7\IDE',
+    'C:\Program Files\Microsoft SQL Server Management Studio 19\Release\Common7\IDE',
+    'C:\Program Files (x86)\Microsoft SQL Server Management Studio 19\Release\Common7\IDE',
+    'C:\Program Files\Microsoft SQL Server Management Studio 18\Common7\IDE',
+    'C:\Program Files (x86)\Microsoft SQL Server Management Studio 18\Common7\IDE'
+)
+foreach ($k in $amoKandydaci) { if (Test-Path (Join-Path $k 'Microsoft.AnalysisServices.dll')) { $amoDir = $k; break } }
+if (-not $amoDir) {
+    $dll = Get-ChildItem 'C:\Program Files*\Microsoft SQL Server Management Studio*\*\Common7\IDE\Microsoft.AnalysisServices.dll' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($dll) { $amoDir = $dll.DirectoryName }
+}
+if (-not $amoDir) { throw 'Nie znaleziono Microsoft.AnalysisServices.dll - zainstaluj SSMS lub ustaw $amoDir recznie.' }
+try { Add-Type -Path (Join-Path $amoDir 'Microsoft.AnalysisServices.Core.dll') -ErrorAction SilentlyContinue } catch { }
+Add-Type -Path (Join-Path $amoDir 'Microsoft.AnalysisServices.dll')
 
 $instancja = $Instancja
 $srv = New-Object Microsoft.AnalysisServices.Server

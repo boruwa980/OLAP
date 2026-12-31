@@ -1,0 +1,41 @@
+-- 11 - przywrocenie baz ZrodloPaliwa i HurtowniaPaliwa z backupow
+
+DECLARE @Katalog NVARCHAR(400) = CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS NVARCHAR(400)); -- mozna podmienic na wlasny katalog
+IF RIGHT(@Katalog, 1) <> N'\' SET @Katalog = @Katalog + N'\';
+DECLARE @DanePath NVARCHAR(400) = CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS NVARCHAR(400));
+DECLARE @LogPath  NVARCHAR(400) = CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS NVARCHAR(400));
+
+DECLARE @Bazy TABLE (Db NVARCHAR(128), Plik NVARCHAR(128));
+INSERT INTO @Bazy VALUES (N'ZrodloPaliwa', N'ZrodloPaliwa.bak'), (N'HurtowniaPaliwa', N'HurtowniaPaliwa.bak');
+
+DECLARE @DbName NVARCHAR(128), @FileName NVARCHAR(128), @Plik NVARCHAR(500), @Sql NVARCHAR(MAX);
+DECLARE cur CURSOR LOCAL FAST_FORWARD FOR SELECT Db, Plik FROM @Bazy;
+OPEN cur;
+FETCH NEXT FROM cur INTO @DbName, @FileName;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    SET @Plik = @Katalog + @FileName;
+
+    IF DB_ID(@DbName) IS NOT NULL
+    BEGIN
+        SET @Sql = N'ALTER DATABASE ' + QUOTENAME(@DbName) + N' SET SINGLE_USER WITH ROLLBACK IMMEDIATE;';
+        EXEC sp_executesql @Sql;
+    END
+
+    SET @Sql = N'RESTORE DATABASE ' + QUOTENAME(@DbName) + N' FROM DISK = N''' + @Plik + N'''' +
+               N' WITH REPLACE, RECOVERY, MOVE N''' + @DbName + N''' TO N''' + @DanePath + @DbName + N'.mdf''' +
+               N', MOVE N''' + @DbName + N'_log'' TO N''' + @LogPath + @DbName + N'_log.ldf'';';
+    EXEC sp_executesql @Sql;
+
+    IF DB_ID(@DbName) IS NOT NULL
+    BEGIN
+        SET @Sql = N'ALTER DATABASE ' + QUOTENAME(@DbName) + N' SET MULTI_USER;';
+        EXEC sp_executesql @Sql;
+    END
+
+    PRINT ('Przywrocono baze: ' + @DbName);
+    FETCH NEXT FROM cur INTO @DbName, @FileName;
+END
+CLOSE cur;
+DEALLOCATE cur;
+GO

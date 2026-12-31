@@ -1,6 +1,7 @@
 -- 09 - kopie zapasowe baz ZrodloPaliwa i HurtowniaPaliwa
 
-DECLARE @Katalog NVARCHAR(400) = N'C:\OLAP\Projekt\backup\';
+DECLARE @Katalog NVARCHAR(400) = CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS NVARCHAR(400)); -- mozna podmienic na wlasny katalog
+IF RIGHT(@Katalog, 1) <> N'\' SET @Katalog = @Katalog + N'\';
 DECLARE @PlikZrodlo NVARCHAR(500) = @Katalog + N'ZrodloPaliwa.bak';
 DECLARE @PlikHurtownia NVARCHAR(500) = @Katalog + N'HurtowniaPaliwa.bak';
 

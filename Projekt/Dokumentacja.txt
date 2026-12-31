@@ -72,13 +72,10 @@ sprzedaży miesięcznej z odchyleniem 0,92–1,08, koszty operacyjne – z klasy
 roczną inflacją 4%/8%. Dzięki temu dane są w pełni spójne (klucze obce, zgodność 
 faktów z cennikiem) i pozwalają na wiarygodną analizę wskaźników w hurtowni i kostce OLAP.
 
-Losowanie w generatorze oparto na skrócie MD5 klucza wiersza (funkcja dbo.fnRnd),
- ponieważ funkcja CHECKSUM() w SQL Serverze ma zdegenerowane dolne bity i dawała 
-niepoprawne rozkłady (np. tylko 3 z 24 produktów w sprzedaży sklepowej).
 
 5. OPIS HURTOWNI
 
-Baza: HurtowniaPaliwa (SQL Server). Układ: GWIAZDA - 13 wymiarów (12 wymiarów
+Baza: HurtowniaPaliwa (SQL Server). Układ: Konstelacja Faktów - 13 wymiarów (12 wymiarów
 analitycznych + 1 wymiar techniczny kategorii kosztu), 12 tabel faktów.
 Klucze wymiarów są sztuczne (surrogate key, INT IDENTITY), a każda tabela faktu
 zawiera klucze obce do wymiarów oraz miary (liczby). Wymiar czasu ma klucz
@@ -1140,6 +1137,6 @@ SELECT
 FROM [KostkaPaliwa]
 WHERE ([Data].[Kalendarz].[Rok].&[2025], [Produkt].[Typ paliwa].[TypPaliwa].&[PB95]);
 
-(Wszystkie 26 zapytań z wynikami - w pliku raport\wyniki_zapytan_MDX.txt;
+(Wszystkie 26 zapytań z wynikami - w pliku wyniki_zapytan_MDX.txt;
  zapytania 1-26 w pliku 05_zapytania_MDX.txt.)
 

@@ -1,6 +1,6 @@
 ﻿
 ===============================================================================
-ZAPYTANIE 1: 1. Sprzedaz paliw wg kwartalow 2025 (hierarchia Kalendarz - drilldown)
+ZAPYTANIE 1: 1. Sprzedaz paliw wg kwartalow 2025
 ===============================================================================
 SELECT
     { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Ilosc Litrow],
@@ -19,7 +19,7 @@ Rok   RokKwartal  [Measures].[Paliwa Wartosc Netto]  [Measures].[Paliwa Ilosc Li
 Wierszy wyniku: 4
 
 ===============================================================================
-ZAPYTANIE 2: 2. Marze paliw wg typu paliwa (miary kalkulowane)
+ZAPYTANIE 2: 2. Marze paliw wg typu paliwa
 ===============================================================================
 SELECT
     { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Koszt Zakupu], [Measures].[Paliwa Marza],
@@ -40,7 +40,7 @@ PB98       5639410.17                         5112309.64                        
 Wierszy wyniku: 6
 
 ===============================================================================
-ZAPYTANIE 3: 3. Sprzedaz paliw wg regionow - stacje autostradowe 2025 (hierarchia Geograficzna)
+ZAPYTANIE 3: 3. Sprzedaz paliw wg regionow (autostradowe)
 ===============================================================================
 SELECT
     { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Ilosc Litrow],
@@ -58,7 +58,7 @@ Zachod   5724534.5                          904125.6                          22
 Wierszy wyniku: 3
 
 ===============================================================================
-ZAPYTANIE 4: 4. TOP 10 stacji wg sprzedazy netto ogolem w 2025
+ZAPYTANIE 4: 4. TOP 10 stacji wg sprzedazy netto 2025
 ===============================================================================
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem],
@@ -84,7 +84,7 @@ Polnoc    Warminsko-Mazurskie  Olsztyn               PetroNet Olsztyn Obwodowa  
 Wierszy wyniku: 10
 
 ===============================================================================
-ZAPYTANIE 5: 5. Struktura sprzedazy wg kategorii produktow (paliwa / sklep / uslugi) 2025
+ZAPYTANIE 5: 5. Struktura sprzedazy wg kategorii 2025
 ===============================================================================
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem], [Measures].[Marza Ogolem %],
@@ -105,7 +105,7 @@ Uslugi     2589246.15                          2134689.45                 0.8244
 Wierszy wyniku: 6
 
 ===============================================================================
-ZAPYTANIE 6: 6. Dynamika sprzedazy rok do roku (PARALLELPERIOD) - lata 2023-2025 bez poziomu All
+ZAPYTANIE 6: 6. Dynamika sprzedazy r/r 2023-2025
 ===============================================================================
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Dynamika Sprzedazy R/R %],
@@ -139,7 +139,7 @@ B2C      62702714.94                        0                          6.03     
 Wierszy wyniku: 2
 
 ===============================================================================
-ZAPYTANIE 8: 8. Sprzedaz paliw wg poziomu lojalnosci klienta 2025
+ZAPYTANIE 8: 8. Sprzedaz paliw wg poziomu lojalnosci 2025
 ===============================================================================
 SELECT
     { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Rabat],
@@ -162,7 +162,7 @@ B2C      Zloto             2292447.82                         0                 
 Wierszy wyniku: 8
 
 ===============================================================================
-ZAPYTANIE 9: 9. Sprzedaz w sklepie wg podkategorii (srednia cena sztuki i wartosc pozycji) 2025
+ZAPYTANIE 9: 9. Sprzedaz w sklepie wg podkategorii 2025
 ===============================================================================
 SELECT
     { [Measures].[Sklep Wartosc Netto], [Measures].[Sklep Marza],
@@ -188,7 +188,7 @@ Tyton      Wyroby tytoniowe  704494.84                         86254.24         
 Wierszy wyniku: 10
 
 ===============================================================================
-ZAPYTANIE 10: 10. Uslugi (myjnia / serwis) wg rodzaju uslugi 2025
+ZAPYTANIE 10: 10. Uslugi wg rodzaju uslugi 2025
 ===============================================================================
 SELECT
     { [Measures].[Uslugi Liczba Zlecen], [Measures].[Uslugi Wartosc Netto],
@@ -209,7 +209,7 @@ Uslugi     Serwis        Wulkanizacja - wymiana opony          4395             
 Wierszy wyniku: 6
 
 ===============================================================================
-ZAPYTANIE 11: 11. Stany zbiornikow - stan na koniec okresu i wskazniki wg typu paliwa (lipiec 2025)
+ZAPYTANIE 11: 11. Stany zbiornikow - stan na koniec okresu
 ===============================================================================
 SELECT
     { [Measures].[Stany Sredni Stan Litrow], [Measures].[Stany Stan Na Koniec Okresu],
@@ -231,7 +231,7 @@ PB98       5775.59                                138618                        
 Wierszy wyniku: 6
 
 ===============================================================================
-ZAPYTANIE 12: 12. Ceny paliwa PB95 vs konkurencja wg regionow 2025
+ZAPYTANIE 12: 12. Ceny PB95 vs konkurencja wg regionow 2025
 ===============================================================================
 SELECT
     { [Measures].[Ceny Srednia Sprzedazy Netto], [Measures].[Ceny Srednia Konkurencji Netto],
@@ -251,7 +251,7 @@ Zachod    6.1                                        6.11                       
 Wierszy wyniku: 5
 
 ===============================================================================
-ZAPYTANIE 13: 13. Dostawy wg typu dostawcy 2025 (hierarchia Typ dostawcy)
+ZAPYTANIE 13: 13. Dostawy wg typu dostawcy 2025
 ===============================================================================
 SELECT
     { [Measures].[Dostawy Liczba Dostaw], [Measures].[Dostawy Ilosc], [Measures].[Dostawy Wartosc Netto],
@@ -287,7 +287,7 @@ VistulaOil    754311                      2107721.29                          2.
 Wierszy wyniku: 4
 
 ===============================================================================
-ZAPYTANIE 15: 15. Sprzedaz wg dnia tygodnia (atrybut DzienTygodnia) 2025
+ZAPYTANIE 15: 15. Sprzedaz wg dnia tygodnia 2025
 ===============================================================================
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Litry na Transakcje],
@@ -310,7 +310,7 @@ wtorek         11195686.32                         40.27                        
 Wierszy wyniku: 8
 
 ===============================================================================
-ZAPYTANIE 16: 16. TOP 5 produktow sklepu (napoje) wg marzy 2025
+ZAPYTANIE 16: 16. TOP 5 produktow sklepu wg marzy 2025
 ===============================================================================
 SELECT
     { [Measures].[Sklep Wartosc Netto], [Measures].[Sklep Marza],
@@ -330,7 +330,7 @@ Napoje     Napoje zimne   Cola 0,5l                 79485.41                    
 Wierszy wyniku: 5
 
 ===============================================================================
-ZAPYTANIE 17: 17. Sprzedaz wg stanowiska pracownika 2025 (hierarchia Stanowiska)
+ZAPYTANIE 17: 17. Sprzedaz wg stanowiska pracownika 2025
 ===============================================================================
 SELECT
     { [Measures].[Paliwa Wartosc Netto], [Measures].[Paliwa Liczba Transakcji],
@@ -350,7 +350,7 @@ Sprzedawca        23012735.29                        94590                      
 Wierszy wyniku: 5
 
 ===============================================================================
-ZAPYTANIE 18: 18. Ujecie polroczne 2024-2025 (hierarchia Polrocza z kluczem RokPolrocze)
+ZAPYTANIE 18: 18. Ujecie polroczne 2024-2025
 ===============================================================================
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Wartosc Netto],
@@ -369,7 +369,7 @@ H2 2025      40083208.17                         36130350.04                    
 Wierszy wyniku: 4
 
 ===============================================================================
-ZAPYTANIE 19: 19. Zestawienie kluczowych wskaznikow calej sieci wg lat (YTD, srednia kroczaca 7D)
+ZAPYTANIE 19: 19. Kluczowe wskazniki sieci wg lat
 ===============================================================================
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem %],
@@ -389,7 +389,7 @@ Rok   [Measures].[Sprzedaz Netto Ogolem]  [Measures].[Marza Ogolem %]  [Measures
 Wierszy wyniku: 3
 
 ===============================================================================
-ZAPYTANIE 20: 20. Profil godzinowy doby i metody platnosci 2025 (CzasDnia x Platnosc)
+ZAPYTANIE 20: 20. Profil godzinowy i metody platnosci 2025
 ===============================================================================
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Wartosc Netto],
@@ -441,7 +441,7 @@ NrZmiany  PoraDnia               CzyBezgotowkowa  GrupaPlatnosci  [Measures].[Sp
 Wierszy wyniku: 36
 
 ===============================================================================
-ZAPYTANIE 21: 21. Wplyw pogody na myjnie, awarie i oceny klientow 2025 (Pogoda)
+ZAPYTANIE 21: 21. Wplyw pogody na myjnie, awarie i oceny 2025
 ===============================================================================
 SELECT
     { [Measures].[Uslugi Liczba Zlecen], [Measures].[Uslugi Wartosc Netto],
@@ -464,7 +464,7 @@ Zachmurzona  16845                              693935.8                        
 Wierszy wyniku: 6
 
 ===============================================================================
-ZAPYTANIE 22: 22. Skutecznosc promocji i program lojalnosciowy 2025 (Promocja vs Brak promocji)
+ZAPYTANIE 22: 22. Skutecznosc promocji i lojalnosc 2025
 ===============================================================================
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Paliwa Rabat], [Measures].[Sklep Rabat],
@@ -487,7 +487,7 @@ Rabat procentowy       9326637.7                           16038.56             
 Wierszy wyniku: 6
 
 ===============================================================================
-ZAPYTANIE 23: 23. Realizacja planu i KPI (KPIValue, KPIGoal, KPIStatus, KPITrend) 2025
+ZAPYTANIE 23: 23. Realizacja planu i KPI 2025
 ===============================================================================
 WITH
 MEMBER [Measures].[KPI Marza Paliw Wartosc] AS KPIValue('Marza Paliw KPI'), FORMAT_STRING = '0.00%'
@@ -520,7 +520,7 @@ Zachod    17602810.9                          17592996.81                       
 Wierszy wyniku: 5
 
 ===============================================================================
-ZAPYTANIE 24: 24. Rachunek wynikow stacji: marza - koszty operacyjne = EBITDA + straty 2025
+ZAPYTANIE 24: 24. Rachunek wynikow stacji 2025
 ===============================================================================
 SELECT
     { [Measures].[Sprzedaz Netto Ogolem], [Measures].[Marza Ogolem], [Measures].[Koszty Kwota Netto],
@@ -556,7 +556,7 @@ Zachod    2025  2025 Q4     4306340.12                          522758.53       
 Wierszy wyniku: 20
 
 ===============================================================================
-ZAPYTANIE 25: 25. Ceny paliw vs glowny konkurent i udzial w regionie/miescie 2025
+ZAPYTANIE 25: 25. Ceny paliw vs konkurent wg regionow 2025
 ===============================================================================
 SELECT
     { [Measures].[Ceny Srednia Sprzedazy Netto], [Measures].[Ceny Srednia Konkurencji Netto],
@@ -602,7 +602,7 @@ Zachod    Vitalia    6.01                                       6.01            
 Wierszy wyniku: 30
 
 ===============================================================================
-ZAPYTANIE 26: 26. Awarie wg typu urzadzenia: liczba, MTTR, czas reakcji, koszt naprawy i strata 2025
+ZAPYTANIE 26: 26. Awarie wg typu urzadzenia 2025
 ===============================================================================
 SELECT
     { [Measures].[Awarie Liczba Zdarzen], [Measures].[Awarie Liczba Awarii],
