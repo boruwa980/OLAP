@@ -35,43 +35,24 @@ SKALA A
 
 4. OPIS POCHODZENIA DANYCH
 
-Dane pochodzą z systemu sprzedażowego "PetroNet" – hipotetycznej sieci 24 stacji 
-paliw działającej w 5 regionach (Północ, Południe, Wschód, Zachód, Centrum), w 
-11 województwach, w latach 2023–2025. System źródłowy (baza ZrodloPaliwa) 
-odwzorowuje typowe dokumenty operacyjne: transakcje sprzedaży paliw (853 tys. wierszy)
-, pozycje paragonów sklepowych (ok. 1,1 mln), zlecenia usług myjni i serwisu 
-(ok. 200 tys.), dokumenty dostaw WZ (48 tys.), dzienne odczyty telemetryczne 
-stanów zbiorników (132 tys.) oraz dzienny cennik paliw z ceną głównego konkurenta 
-(158 tys. wierszy). Słowniki obejmują 24 stacje, 36 produktów (6 paliw, 24 artykuły 
-sklepowe, 6 usług), 12 dostawców, 144 pracowników, 3001 klientów (w tym klient 
-anonimowy), 24 godziny doby, 9 metod płatności, 30 profili pogodowych, 18 
-promocji, 206 urządzeń stacyjnych i 24 głównych konkurentów (po jednym na stację).
+Dane pochodzą z systemu sprzedażowego "PetroNet" – hipotetycznej sieci 24 stacji paliw działającej 
+w 5 regionach (Północ, Południe, Wschód, Zachód, Centrum), w latach 2023–2025. System źródłowy 
+(baza ZrodloPaliwa) odwzorowuje dokumenty operacyjne: sprzedaż paliw (853 tys. wierszy), pozycje 
+paragonów sklepowych (1,1 mln), zlecenia usług (200 tys.), dostawy WZ (48 tys.), dzienne stany 
+zbiorników (132 tys.) i cennik paliw wraz z ceną konkurenta (158 tys.). Słowniki obejmują 24 
+stacje, 36 produktów, 12 dostawców, 144 pracowników, 3001 klientów, a także godziny doby, metody 
+płatności, profile pogodowe, promocje, urządzenia i konkurentów; uzupełniają je tabele analityczne 
+sieci: budżet/plan sprzedaży, koszty operacyjne, straty inwentaryzacyjne, program lojalnościowy, 
+awarie serwisowe oraz opinie i reklamacje (NPS).
 
-Uzupełnieniem systemu są tabele analityczne sieci: budżet/plan sprzedaży 
-(miesiąc x stacja x produkt), koszty operacyjne (miesiąc x stacja x kategoria), 
-straty inwentaryzacyjne, program lojalnościowy, awarie serwisowe oraz opinie i 
-reklamacje klientów (NPS).
-
-Ponieważ dane rzeczywistych sieci paliwowych są chronione tajemnicą handlową, 
-dane zostały wygenerowane syntetycznie skryptami 02a_skrypt_struktury_zrodla.txt
-(struktura bazy źródłowej) i 02b_skrypt_generowania_danych.txt (dane) 
-według rozkładów odwzorowujących realia rynku: liczby transakcji zależne od 
-klasy stacji (A/B/C) i typu (autostradowa, tranzytowa, miejska, podmiejska), 
-sezonowości miesięcznej i ruchu weekendowego, cen paliw z trendem inflacyjnym 
-i marż zróżnicowanych wg typu paliwa (ON 6,8%, PB95 7,0%, PB98 9,5%, LPG 12%), 
-losowaniem typu paliwa, klienta (52% transakcji anonimowych), pracownika, godziny 
-(szczyty 7–9 i 16–18), metody płatności (gotówka, karty, flota, BLIK, aplikacja) 
-oraz rabatów dla klientów B2B. Każda transakcja w 25% przypadków korzysta z aktywnej
- promocji (w pozostałych – pozycja "Brak promocji"). Pogoda jest losowana 
-dla każdej stacji i doby z puli profili sezonowych: słoneczne dni zwiększają 
-sprzedaż myjni i sklepu, a mróz, deszcz i śnieg zwiększają liczbę awarii i 
-obniżają oceny w ankietach. Dzienne stany zbiorników wyliczono bilansem ciągłym
- (stan dnia poprzedniego + dostawy – sprzedaż). Plan sprzedaży powstał z realnej 
-sprzedaży miesięcznej z odchyleniem 0,92–1,08, koszty operacyjne – z klasy stacji 
-(A: 32 tys. zł/mies., B: 20 tys., C: 13 tys.) z sezonową energią elektryczną i 
-roczną inflacją 4%/8%. Dzięki temu dane są w pełni spójne (klucze obce, zgodność 
-faktów z cennikiem) i pozwalają na wiarygodną analizę wskaźników w hurtowni i kostce OLAP.
-
+Dane są syntetyczne (skrypty 02a – struktura bazy, 02b – dane) i wygenerowane według realiów rynku: 
+liczby transakcji zależne od klasy i typu stacji, sezonowości i weekendów, ceny z trendem
+inflacyjnym i marże wg typu paliwa, losowy klient (52% transakcji anonimowych), godzina, metoda 
+płatności, promocja (25% transakcji) oraz pogoda (wpływ na myjnie, awarie i oceny). Stany zbiorników 
+wyliczono bilansem ciągłym (stan + dostawy – sprzedaż), plan sprzedaży z realnej sprzedaży z 
+odchyleniem 0,92–1,08, a koszty operacyjne z klasy stacji (A: 32 tys. zł/mies., B: 20 tys., C: 13 tys.) 
+z roczną inflacją 4%/8%. Dane są spójne (klucze obce, zgodność faktów z cennikiem); losowanie oparto na 
+skrócie MD5 klucza wiersza (funkcja dbo.fnRnd).
 
 5. OPIS HURTOWNI
 
